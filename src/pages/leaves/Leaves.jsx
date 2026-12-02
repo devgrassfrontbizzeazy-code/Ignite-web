@@ -100,9 +100,9 @@ const mapLeaveRequest = (leave) => {
     days: Number(leave.duration ?? leave.days ?? 0),
     appliedOn: formatDate(
       leave.applied_at ||
-        leave.appliedAt ||
-        leave.created_at ||
-        leave.createdAt
+      leave.appliedAt ||
+      leave.created_at ||
+      leave.createdAt
     ),
     status: STATUS_LABELS[statusValue] || statusValue,
     reason: leave.reason || "No reason provided.",
@@ -127,16 +127,16 @@ const Leaves = () => {
   const user = useMemo(() => getCurrentUser(), []);
 
   const canManage =
-  canApproveLeaves(user) || isSuperOrAdmin(user);
+    canApproveLeaves(user) || isSuperOrAdmin(user);
 
-console.log("Leave permissions:", {
-  role: user.role,
-  is_superuser: user.is_superuser,
-  permissions: user.permissions,
-  canApproveLeaves: canApproveLeaves(user),
-  isSuperOrAdmin: isSuperOrAdmin(user),
-  canManage,
-});
+  console.log("Leave permissions:", {
+    role: user.role,
+    is_superuser: user.is_superuser,
+    permissions: user.permissions,
+    canApproveLeaves: canApproveLeaves(user),
+    isSuperOrAdmin: isSuperOrAdmin(user),
+    canManage,
+  });
 
   const canApply =
     canCreateLeaves(user) || isSuperOrAdmin(user);
@@ -155,10 +155,10 @@ console.log("Leave permissions:", {
   const [rejectRequest, setRejectRequest] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   useEffect(() => {
-  if (!canManage && activeTab === "employees") {
-    setActiveTab("my");
-  }
-}, [canManage, activeTab]);
+    if (!canManage && activeTab === "employees") {
+      setActiveTab("my");
+    }
+  }, [canManage, activeTab]);
 
   const fetchMyLeaveData = useCallback(async () => {
     setLoading(true);
@@ -176,7 +176,7 @@ console.log("Leave permissions:", {
     } catch (error) {
       notify.error(
         error?.response?.data?.detail ||
-          "Failed to load your leave information."
+        "Failed to load your leave information."
       );
     } finally {
       setLoading(false);
@@ -198,7 +198,7 @@ console.log("Leave permissions:", {
     } catch (error) {
       notify.error(
         error?.response?.data?.detail ||
-          "Failed to load employee leave requests."
+        "Failed to load employee leave requests."
       );
     } finally {
       setManagementLoading(false);
@@ -211,54 +211,54 @@ console.log("Leave permissions:", {
   }, [fetchMyLeaveData, fetchManagementLeaveData]);
 
   const leaveBalances = useMemo(
-  () =>
-    leaveOptions.map((leave) => ({
-      id: String(
-        leave.id || leave.name || "other"
-      ).toLowerCase(),
-      title: leave.name,
-      available: Number(
-        leave.remaining_balance ??
+    () =>
+      leaveOptions.map((leave) => ({
+        id: String(
+          leave.id || leave.name || "other"
+        ).toLowerCase(),
+        title: leave.name,
+        available: Number(
+          leave.remaining_balance ??
           leave.remainingBalance ??
           0
-      ),
-      total: Number(
-        leave.allocated_days ??
+        ),
+        total: Number(
+          leave.allocated_days ??
           leave.allocatedDays ??
           0
-      ),
-      used: 0,
-    })),
-  [leaveOptions]
-);
-const usedLeave = useMemo(
-  () =>
-    myRequests
-      .filter(
-        (request) =>
-          String(request.status).toUpperCase() === "APPROVED"
-      )
-      .reduce(
-        (sum, request) => sum + Number(request.days || 0),
-        0
-      ),
-  [myRequests]
-);
+        ),
+        used: 0,
+      })),
+    [leaveOptions]
+  );
+  const usedLeave = useMemo(
+    () =>
+      myRequests
+        .filter(
+          (request) =>
+            String(request.status).toUpperCase() === "APPROVED"
+        )
+        .reduce(
+          (sum, request) => sum + Number(request.days || 0),
+          0
+        ),
+    [myRequests]
+  );
 
   const employeeStats = {
-  available: leaveBalances.reduce(
-    (sum, leave) => sum + leave.available,
-    0
-  ),
-  allocated: leaveBalances.reduce(
-    (sum, leave) => sum + leave.total,
-    0
-  ),
-  used: usedLeave,
-  pending: myRequests.filter(
-    (request) => request.status === "Pending"
-  ).length,
-};
+    available: leaveBalances.reduce(
+      (sum, leave) => sum + leave.available,
+      0
+    ),
+    allocated: leaveBalances.reduce(
+      (sum, leave) => sum + leave.total,
+      0
+    ),
+    used: usedLeave,
+    pending: myRequests.filter(
+      (request) => request.status === "Pending"
+    ).length,
+  };
 
   const managementStats = useMemo(
     () => ({
@@ -296,8 +296,8 @@ const usedLeave = useMemo(
         errorData?.detail ||
         (errorData && typeof errorData === "object"
           ? Object.entries(errorData)
-              .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join(", ") : val}`)
-              .join(" | ")
+            .map(([key, val]) => `${key}: ${Array.isArray(val) ? val.join(", ") : val}`)
+            .join(" | ")
           : null) ||
         "Failed to submit leave request.";
       notify.error(msg);
@@ -326,7 +326,7 @@ const usedLeave = useMemo(
     } catch (error) {
       notify.error(
         error?.response?.data?.detail ||
-          "Failed to cancel leave request."
+        "Failed to cancel leave request."
       );
     } finally {
       setSubmitting(false);
@@ -347,7 +347,7 @@ const usedLeave = useMemo(
     } catch (error) {
       notify.error(
         error?.response?.data?.detail ||
-          "Failed to approve leave request."
+        "Failed to approve leave request."
       );
     } finally {
       setSubmitting(false);
@@ -378,7 +378,7 @@ const usedLeave = useMemo(
     } catch (error) {
       notify.error(
         error?.response?.data?.detail ||
-          "Failed to reject leave request."
+        "Failed to reject leave request."
       );
     } finally {
       setSubmitting(false);
@@ -432,7 +432,7 @@ const usedLeave = useMemo(
 
   const employeeStatCards = [
     {
-      title: "Available Leave",
+      title: "Annual Entitlement",
       value: employeeStats.available,
       icon: CalendarDays,
       variant: "teal",
@@ -614,7 +614,7 @@ const usedLeave = useMemo(
         </div>
 
         {activeTab === "employees" &&
-        managementLoading ? (
+          managementLoading ? (
           <div className="leave-page__loading">
             Loading employee leave requests...
           </div>
@@ -771,9 +771,8 @@ const usedLeave = useMemo(
         }
         onConfirm={handleConfirmCancel}
         title="Cancel Leave Request?"
-        description={`Are you sure you want to cancel your ${
-          cancelRequest?.type || "leave"
-        } request?`}
+        description={`Are you sure you want to cancel your ${cancelRequest?.type || "leave"
+          } request?`}
         confirmText={
           submitting
             ? "Cancelling..."
