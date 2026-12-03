@@ -21,6 +21,7 @@ import Drawer from "../../common/Drawer/Drawer";
 import Button from "../../common/Button/Button";
 import { adjustPayrollRecord, recalculatePayrollDraft } from "../../../services/api/accountAPI";
 import { useNotification } from "../../../context/NotificationContext";
+import { canUpdatePayroll } from "../../../utils/permissionUtils";
 import "./EmployeePayrollDetailDrawer.css";
 
 const money = (amount) =>
@@ -83,7 +84,7 @@ export default function EmployeePayrollDetailDrawer({
 
     const recordId = record.id || record.recordId || record.record_id;
     const isDraft = String(runStatus || "DRAFT").toUpperCase() === "DRAFT";
-    const canEdit = isDraft && Boolean(runId && recordId);
+    const canEdit = isDraft && Boolean(runId && recordId) && canUpdatePayroll();
 
     // Employee snapshot / basic info
     const snapshot = record.employee_snapshot || record.employeeSnapshot || {};

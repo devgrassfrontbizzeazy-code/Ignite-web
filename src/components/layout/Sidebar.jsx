@@ -26,7 +26,7 @@ import darkLogo from "../../assets/dark_logo-removebg.png";
 import { getCurrentUser } from "../../services/api/authAPI";
 import { getEmployees } from "../../services/api/employeeAPI";
 import { useTeamsTasks } from "../../context/TeamsTasksContext";
-import { canViewWorkManagement, canViewTeams } from "../../utils/permissionUtils";
+import { canViewWorkManagement, canViewTeams, canViewPayroll } from "../../utils/permissionUtils";
 
 /* ==========================================================================
    Icons
@@ -367,7 +367,7 @@ const NAV_ITEMS = [
     label: "Account",
     path: "/account/payslips",
     icon: AccountIcon,
-    adminOnly: true,
+    permission: "view_payroll",
   },
   {
     label: "Settings",
@@ -926,7 +926,8 @@ export default function Sidebar({
         (p === "view_companydetails" &&
           (userPermissions.includes("view_companydetails") ||
             userPermissions.includes("organization.view") ||
-            userPermissions.includes("organization_setup.view")))
+            userPermissions.includes("organization_setup.view"))) ||
+        (p === "view_payroll" && canViewPayroll(user))
       );
     }
 

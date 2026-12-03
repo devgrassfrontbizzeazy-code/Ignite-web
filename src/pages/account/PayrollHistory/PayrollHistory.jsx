@@ -31,6 +31,13 @@ import PayrollWorkflowNav from "../../../components/account/PayrollWorkflowNav";
 import EmployeePayrollDetailDrawer from "../../../components/account/EmployeePayrollDetailDrawer/EmployeePayrollDetailDrawer";
 import { useNotification } from "../../../context/NotificationContext";
 import {
+    canUpdatePayroll,
+    canApprovePayroll,
+    canFinalizePayroll,
+    canCancelPayroll,
+    canExportPayroll,
+} from "../../../utils/permissionUtils";
+import {
     getPayrollDrafts,
     getPayrollDraft,
     approvePayrollDraft,
@@ -636,14 +643,16 @@ export default function PayrollHistory() {
                                             >
                                                 <Eye size={17} />
                                             </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleExportRun(run)}
-                                                aria-label={`Export ${getPeriodLabel(run.period)}`}
-                                                title="Export CSV"
-                                            >
-                                                <Download size={17} />
-                                            </button>
+                                            {canExportPayroll() && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleExportRun(run)}
+                                                    aria-label={`Export ${getPeriodLabel(run.period)}`}
+                                                    title="Export CSV"
+                                                >
+                                                    <Download size={17} />
+                                                </button>
+                                            )}
                                         </div>
                                     </td>
                                 </tr>
@@ -959,96 +968,109 @@ export default function PayrollHistory() {
                                     Close
                                 </Button>
 
-                                <Button
-                                    variant="secondary"
-                                    onClick={() => handleExportRun(selectedRun)}
-                                    disabled={actionLoading}
-                                    title="Export payroll register as CSV"
-                                >
-                                    <Download size={14} />
-                                    Export CSV
-                                </Button>
+                                {canExportPayroll() && (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() => handleExportRun(selectedRun)}
+                                        disabled={actionLoading}
+                                        title="Export payroll register as CSV"
+                                    >
+                                        <Download size={14} />
+                                        Export CSV
+                                    </Button>
+                                )}
                             </div>
 
                             <div className="payroll-modal-footer-right">
                                 {/* Draft specific actions */}
                                 {String(selectedRun.status || "Draft").toLowerCase() === "draft" && (
                                     <>
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => requestStatusChange(selectedRun, "Recalculate")}
-                                            disabled={actionLoading || recalculatingModal}
-                                        >
-                                            <RefreshCw size={14} />
-                                            Recalculate
-                                        </Button>
+                                        {canUpdatePayroll() && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => requestStatusChange(selectedRun, "Recalculate")}
+                                                disabled={actionLoading || recalculatingModal}
+                                            >
+                                                <RefreshCw size={14} />
+                                                Recalculate
+                                            </Button>
+                                        )}
 
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => requestStatusChange(selectedRun, "Approved")}
-                                            disabled={actionLoading}
-                                        >
-                                            <CheckCircle2 size={14} />
-                                            Approve Draft
-                                        </Button>
+                                        {canApprovePayroll() && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => requestStatusChange(selectedRun, "Approved")}
+                                                disabled={actionLoading}
+                                            >
+                                                <CheckCircle2 size={14} />
+                                                Approve Draft
+                                            </Button>
+                                        )}
 
-                                        <Button
-                                            onClick={() => requestStatusChange(selectedRun, "Finalized")}
-                                            disabled={actionLoading}
-                                        >
-                                            <FileText size={14} />
-                                            Finalize Payroll
-                                        </Button>
+                                        {canFinalizePayroll() && (
+                                            <Button
+                                                onClick={() => requestStatusChange(selectedRun, "Finalized")}
+                                                disabled={actionLoading}
+                                            >
+                                                <FileText size={14} />
+                                                Finalize Payroll
+                                            </Button>
+                                        )}
 
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => requestStatusChange(selectedRun, "Cancelled")}
-                                            disabled={actionLoading}
-                                        >
-                                            Cancel Draft
-                                        </Button>
+                                        {canCancelPayroll() && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => requestStatusChange(selectedRun, "Cancelled")}
+                                                disabled={actionLoading}
+                                            >
+                                                Cancel Draft
+                                            </Button>
+                                        )}
                                     </>
                                 )}
 
                                 {/* Approved specific actions */}
                                 {String(selectedRun.status || "").toLowerCase() === "approved" && (
                                     <>
-                                        <Button
-                                            onClick={() => requestStatusChange(selectedRun, "Finalized")}
-                                            disabled={actionLoading}
-                                        >
-                                            <FileText size={14} />
-                                            Finalize Payroll
-                                        </Button>
+                                        {canFinalizePayroll() && (
+                                            <Button
+                                                onClick={() => requestStatusChange(selectedRun, "Finalized")}
+                                                disabled={actionLoading}
+                                            >
+                                                <FileText size={14} />
+                                                Finalize Payroll
+                                            </Button>
+                                        )}
 
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => requestStatusChange(selectedRun, "Locked")}
-                                            disabled={actionLoading}
-                                        >
-                                            <Lock size={14} />
-                                            Lock Payroll
-                                        </Button>
+                                        {canFinalizePayroll() && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => requestStatusChange(selectedRun, "Locked")}
+                                                disabled={actionLoading}
+                                            >
+                                                <Lock size={14} />
+                                                Lock Payroll
+                                            </Button>
+                                        )}
 
-                                        <Button
-                                            variant="secondary"
-                                            onClick={() => requestStatusChange(selectedRun, "Cancelled")}
-                                            disabled={actionLoading}
-                                        >
-                                            Cancel Run
-                                        </Button>
+                                        {canCancelPayroll() && (
+                                            <Button
+                                                variant="secondary"
+                                                onClick={() => requestStatusChange(selectedRun, "Cancelled")}
+                                                disabled={actionLoading}
+                                            >
+                                                Cancel Run
+                                            </Button>
+                                        )}
                                     </>
                                 )}
 
-                                {/* Finalized specific actions */}
+                                {/* Finalized & Locked terminal status indicators */}
                                 {String(selectedRun.status || "").toLowerCase() === "finalized" && (
-                                    <Button
-                                        onClick={() => requestStatusChange(selectedRun, "Locked")}
-                                        disabled={actionLoading}
-                                    >
-                                        <Lock size={14} />
-                                        Lock Payroll
-                                    </Button>
+                                    <span className="payroll-history-locked-label">
+                                        <CheckCircle2 size={14} />
+                                        Payroll Finalized (Frozen)
+                                    </span>
                                 )}
 
                                 {/* Locked status label */}

@@ -125,6 +125,10 @@ export const getSalaryStructures = async (params = {}) => {
     return getAllPages("/account/salary-structures/", params);
 };
 
+export const getMySalaryStructures = async (params = {}) => {
+    return getAllPages("/account/salary-structures/my/", params);
+};
+
 export const getSalaryStructure = async (id) => {
     const response = await api.get(`/account/salary-structures/${id}/`);
     return response.data;

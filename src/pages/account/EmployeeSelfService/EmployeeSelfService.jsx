@@ -13,9 +13,9 @@ import {
 import { getCurrentUser } from "../../../services/api/authAPI";
 import { useNotification } from "../../../context/NotificationContext";
 import {
-    getPayslips,
-    getSalaryStructures,
-    downloadPayslip,
+    getMyPayslips,
+    getMySalaryStructures,
+    downloadMyPayslip,
     unwrapList,
     triggerBlobDownload,
 } from "../../../services/api/accountAPI";
@@ -105,16 +105,14 @@ export default function EmployeeSelfService() {
                 // company-wide payslips for the employee self-service screen.
                 const currentEmployeeId = getEmployeeId(currentUser);
                 if (currentEmployeeId != null) {
-                    const payslipsResponse = await getPayslips({
-                        employee_id: currentEmployeeId,
-                    });
+                    const payslipsResponse = await getMyPayslips();
                     if (active) setPayslipData(unwrapList(payslipsResponse));
                 } else if (active) {
                     setPayslipData([]);
                 }
 
                 try {
-                    const structuresResponse = await getSalaryStructures();
+                    const structuresResponse = await getMySalaryStructures();
                     if (active) setStructures(unwrapList(structuresResponse));
                 } catch (structureError) {
                     console.error("Failed to load employee salary structure:", structureError);
@@ -215,7 +213,7 @@ export default function EmployeeSelfService() {
 
         setDownloadingId(payslipId);
         try {
-            const blob = await downloadPayslip(payslipId);
+            const blob = await downloadMyPayslip(payslipId);
             triggerBlobDownload(
                 blob,
                 `${employeeCode || employeeId}-${payroll.period}-payslip.pdf`

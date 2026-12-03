@@ -20,6 +20,11 @@ import PayrollWorkflowNav from "../../../components/account/PayrollWorkflowNav";
 import EmployeePayrollDetailDrawer from "../../../components/account/EmployeePayrollDetailDrawer/EmployeePayrollDetailDrawer";
 import { useNotification } from "../../../context/NotificationContext";
 import {
+    canCreatePayroll,
+    canUpdatePayroll,
+    canExportPayroll,
+} from "../../../utils/permissionUtils";
+import {
     calculatePayroll,
     createPayrollDraft,
     recalculatePayrollDraft,
@@ -839,13 +844,15 @@ export default function ProcessPayroll() {
                             </Button>
                         )}
 
-                        <Button
-                            onClick={generatePayroll}
-                            disabled={loading || generating || !period}
-                        >
-                            <Calculator size={16} />
-                            {generating ? "Calculating..." : "Generate Payroll"}
-                        </Button>
+                        {(canCreatePayroll() || canUpdatePayroll()) && (
+                            <Button
+                                onClick={generatePayroll}
+                                disabled={loading || generating || !period}
+                            >
+                                <Calculator size={16} />
+                                {generating ? "Calculating..." : "Generate Payroll"}
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -957,29 +964,33 @@ export default function ProcessPayroll() {
                             </div>
 
                             <div className="process-payroll-actions">
-                                <Button
-                                    variant="secondary"
-                                    onClick={exportCSV}
-                                    disabled={exporting || loading || !existingRun?.id}
-                                >
-                                    <Download size={16} />
-                                    {exporting ? "Exporting..." : "Export CSV"}
-                                </Button>
+                                {canExportPayroll() && (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={exportCSV}
+                                        disabled={exporting || loading || !existingRun?.id}
+                                    >
+                                        <Download size={16} />
+                                        {exporting ? "Exporting..." : "Export CSV"}
+                                    </Button>
+                                )}
 
-                                <Button
-                                    onClick={saveDraft}
-                                    disabled={
-                                        saving ||
-                                        generating ||
-                                        loading ||
-                                        totals.missing > 0 ||
-                                        rows.length === 0 ||
-                                        existingRunLocked
-                                    }
-                                >
-                                    <Save size={16} />
-                                    {saving ? "Saving..." : "Save Draft"}
-                                </Button>
+                                {(existingRun?.id ? canUpdatePayroll() : canCreatePayroll()) && (
+                                    <Button
+                                        onClick={saveDraft}
+                                        disabled={
+                                            saving ||
+                                            generating ||
+                                            loading ||
+                                            totals.missing > 0 ||
+                                            rows.length === 0 ||
+                                            existingRunLocked
+                                        }
+                                    >
+                                        <Save size={16} />
+                                        {saving ? "Saving..." : "Save Draft"}
+                                    </Button>
+                                )}
                             </div>
                         </div>
 

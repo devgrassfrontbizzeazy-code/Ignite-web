@@ -31,6 +31,12 @@ import ConfirmModal from "../../../components/common/ConfirmModal/ConfirmModal";
 import employeeService from "../../../services/employeeService";
 import { getFieldSalesEmployees } from "../../../services/api/fieldSalesAPI";
 import { useNotification } from "../../../context/NotificationContext";
+import {
+  canCreatePayroll,
+  canUpdatePayroll,
+  canDeletePayroll,
+  canExportPayroll,
+} from "../../../utils/permissionUtils";
 
 import "./SalaryStructures.css";
 import {
@@ -1687,32 +1693,40 @@ const SalaryStructures = () => {
 
         action={
           <div className="salary-csv-actions">
-            <Button variant="secondary" onClick={downloadImportTemplate}>
-              <FileSpreadsheet size={16} />
-              CSV Template
-            </Button>
+            {canCreatePayroll() && (
+              <Button variant="secondary" onClick={downloadImportTemplate}>
+                <FileSpreadsheet size={16} />
+                CSV Template
+              </Button>
+            )}
 
-            <Button variant="secondary" onClick={exportStructures}>
-              <Download size={16} />
-              Export CSV
-            </Button>
+            {canExportPayroll() && (
+              <Button variant="secondary" onClick={exportStructures}>
+                <Download size={16} />
+                Export CSV
+              </Button>
+            )}
 
-            <Button
-              variant="secondary"
-              onClick={() => csvInputRef.current?.click()}
-              disabled={employeesLoading || employeeOptions.length === 0}
-            >
-              <Upload size={16} />
-              Import CSV
-            </Button>
+            {canCreatePayroll() && (
+              <Button
+                variant="secondary"
+                onClick={() => csvInputRef.current?.click()}
+                disabled={employeesLoading || employeeOptions.length === 0}
+              >
+                <Upload size={16} />
+                Import CSV
+              </Button>
+            )}
 
-            <Button
-              onClick={openCreateDrawer}
-              disabled={employeesLoading || employeeOptions.length === 0}
-            >
-              <Plus size={17} />
-              Add Salary Structure
-            </Button>
+            {canCreatePayroll() && (
+              <Button
+                onClick={openCreateDrawer}
+                disabled={employeesLoading || employeeOptions.length === 0}
+              >
+                <Plus size={17} />
+                Add Salary Structure
+              </Button>
+            )}
           </div>
         }
 
@@ -2004,7 +2018,7 @@ const SalaryStructures = () => {
                 placeholder="Filter status"
               />
 
-              {selectedStructureIds.length > 0 && (
+              {selectedStructureIds.length > 0 && canDeletePayroll() && (
                 <Button
                   variant="danger"
                   size="sm"
@@ -2106,19 +2120,21 @@ const SalaryStructures = () => {
                     >
                       Deselect All
                     </button>
-                    <button
-                      type="button"
-                      className="salary-selection-btn salary-selection-btn--delete"
-                      onClick={deleteSelectedStructures}
-                      disabled={bulkDeleting}
-                    >
-                      <Trash2 size={13} />
-                      {bulkDeleting
-                        ? "Deleting..."
-                        : isAllSelected
-                        ? `Delete All (${selectedStructureIds.length})`
-                        : `Delete Selected (${selectedStructureIds.length})`}
-                    </button>
+                    {canDeletePayroll() && (
+                      <button
+                        type="button"
+                        className="salary-selection-btn salary-selection-btn--delete"
+                        onClick={deleteSelectedStructures}
+                        disabled={bulkDeleting}
+                      >
+                        <Trash2 size={13} />
+                        {bulkDeleting
+                          ? "Deleting..."
+                          : isAllSelected
+                          ? `Delete All (${selectedStructureIds.length})`
+                          : `Delete Selected (${selectedStructureIds.length})`}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -2214,27 +2230,31 @@ const SalaryStructures = () => {
                           </td>
                           <td className="salary-table__action-cell">
                             <div className="salary-row-actions">
-                              <button
-                                type="button"
-                                className="salary-action-btn salary-action-btn--edit"
-                                onClick={() => openEditDrawer(structure)}
-                                title={`Edit salary structure for ${getEmployeeName(employee)}`}
-                                aria-label={`Edit salary structure for ${getEmployeeName(employee)}`}
-                              >
-                                <Pencil size={13} />
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="salary-action-btn salary-action-btn--delete"
-                                disabled={deletingStructureId === structure.id || bulkDeleting}
-                                onClick={() => deleteStructure(structure)}
-                                title={`Delete salary structure for ${getEmployeeName(employee)}`}
-                                aria-label={`Delete salary structure for ${getEmployeeName(employee)}`}
-                              >
-                                <Trash2 size={13} />
-                                <span>{deletingStructureId === structure.id ? "Deleting..." : "Delete"}</span>
-                              </button>
+                              {canUpdatePayroll() && (
+                                <button
+                                  type="button"
+                                  className="salary-action-btn salary-action-btn--edit"
+                                  onClick={() => openEditDrawer(structure)}
+                                  title={`Edit salary structure for ${getEmployeeName(employee)}`}
+                                  aria-label={`Edit salary structure for ${getEmployeeName(employee)}`}
+                                >
+                                  <Pencil size={13} />
+                                  <span>Edit</span>
+                                </button>
+                              )}
+                              {canDeletePayroll() && (
+                                <button
+                                  type="button"
+                                  className="salary-action-btn salary-action-btn--delete"
+                                  disabled={deletingStructureId === structure.id || bulkDeleting}
+                                  onClick={() => deleteStructure(structure)}
+                                  title={`Delete salary structure for ${getEmployeeName(employee)}`}
+                                  aria-label={`Delete salary structure for ${getEmployeeName(employee)}`}
+                                >
+                                  <Trash2 size={13} />
+                                  <span>{deletingStructureId === structure.id ? "Deleting..." : "Delete"}</span>
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -2272,9 +2292,11 @@ const SalaryStructures = () => {
           title="Salary Templates"
           description="Define reusable monthly salary plans. Assignments create independent employee salary records."
           headerAction={
-            <Button onClick={() => openTemplateDrawer()}>
-              <Plus size={16} /> Create Template
-            </Button>
+            canCreatePayroll() ? (
+              <Button onClick={() => openTemplateDrawer()}>
+                <Plus size={16} /> Create Template
+              </Button>
+            ) : null
           }
         >
           {dataLoading ? (
@@ -2292,9 +2314,11 @@ const SalaryStructures = () => {
                 Create a template once, then use it to assign salaries
                 to multiple employees.
               </p>
-              <Button onClick={() => openTemplateDrawer()}>
-                <Plus size={16} /> Create First Template
-              </Button>
+              {canCreatePayroll() && (
+                <Button onClick={() => openTemplateDrawer()}>
+                  <Plus size={16} /> Create First Template
+                </Button>
+              )}
             </div>
           ) : (
             <div className="salary-template-grid">
@@ -2308,20 +2332,24 @@ const SalaryStructures = () => {
                         <Layers size={20} />
                       </span>
                       <div className="salary-template-card__actions">
-                        <button
-                          type="button"
-                          aria-label={`Edit ${template.name}`}
-                          onClick={() => openTemplateDrawer(template)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Delete ${template.name}`}
-                          onClick={() => deleteTemplate(template.id)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {canUpdatePayroll() && (
+                          <button
+                            type="button"
+                            aria-label={`Edit ${template.name}`}
+                            onClick={() => openTemplateDrawer(template)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                        )}
+                        {canDeletePayroll() && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${template.name}`}
+                            onClick={() => deleteTemplate(template.id)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -2553,23 +2581,25 @@ const SalaryStructures = () => {
               >
                 Back to Templates
               </Button>
-              <Button
-                onClick={assignTemplate}
-                disabled={
-                  assigning ||
-                  employeesLoading ||
-                  templates.length === 0 ||
-                  selectedEmployees.length === 0
-                }
-                loading={assigning}
-              >
-                <Copy size={16} />{" "}
-                {assigning
-                  ? "Assigning..."
-                  : `Assign Salary to ${selectedEmployees.length} Employee${
-                      selectedEmployees.length === 1 ? "" : "s"
-                    }`}
-              </Button>
+              {canCreatePayroll() && (
+                <Button
+                  onClick={assignTemplate}
+                  disabled={
+                    assigning ||
+                    employeesLoading ||
+                    templates.length === 0 ||
+                    selectedEmployees.length === 0
+                  }
+                  loading={assigning}
+                >
+                  <Copy size={16} />{" "}
+                  {assigning
+                    ? "Assigning..."
+                    : `Assign Salary to ${selectedEmployees.length} Employee${
+                        selectedEmployees.length === 1 ? "" : "s"
+                      }`}
+                </Button>
+              )}
             </div>
           </div>
         </Card>

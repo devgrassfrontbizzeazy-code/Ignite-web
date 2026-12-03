@@ -19,6 +19,10 @@ import Button from "../../../components/common/Button/Button";
 import PayrollWorkflowNav from "../../../components/account/PayrollWorkflowNav";
 import { useNotification } from "../../../context/NotificationContext";
 import {
+    canCreatePayroll,
+    canUpdatePayroll,
+} from "../../../utils/permissionUtils";
+import {
     getPayrollSettings,
     createPayrollSettings,
     patchPayrollSettings,
@@ -874,14 +878,16 @@ export default function PayrollSettings() {
                             </p>
                         </div>
 
-                        <button
-                            type="button"
-                            className="salary-component-add-btn"
-                            onClick={() => openComponentModal()}
-                        >
-                            <Plus size={17} />
-                            Add component
-                        </button>
+                        {canCreatePayroll() && (
+                            <button
+                                type="button"
+                                className="salary-component-add-btn"
+                                onClick={() => openComponentModal()}
+                            >
+                                <Plus size={17} />
+                                Add component
+                            </button>
+                        )}
                     </div>
 
                     <div className="salary-components-toolbar">
@@ -1035,30 +1041,34 @@ export default function PayrollSettings() {
 
                                             <td>
                                                 <div className="salary-component-row-actions">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openComponentModal(component)}
-                                                        aria-label={`Edit ${component.name}`}
-                                                        title="Edit component"
-                                                    >
-                                                        <Pencil size={16} />
-                                                    </button>
+                                                    {canUpdatePayroll() && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openComponentModal(component)}
+                                                                aria-label={`Edit ${component.name}`}
+                                                                title="Edit component"
+                                                            >
+                                                                <Pencil size={16} />
+                                                            </button>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            toggleComponentStatus(component.id)
-                                                        }
-                                                        aria-label={`${component.active ? "Deactivate" : "Activate"
-                                                            } ${component.name}`}
-                                                        title={
-                                                            component.active
-                                                                ? "Deactivate component"
-                                                                : "Activate component"
-                                                        }
-                                                    >
-                                                        <Power size={16} />
-                                                    </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleComponentStatus(component.id)
+                                                                }
+                                                                aria-label={`${component.active ? "Deactivate" : "Activate"
+                                                                    } ${component.name}`}
+                                                                title={
+                                                                    component.active
+                                                                        ? "Deactivate component"
+                                                                        : "Activate component"
+                                                                }
+                                                            >
+                                                                <Power size={16} />
+                                                            </button>
+                                                        </>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -1085,20 +1095,24 @@ export default function PayrollSettings() {
 
                 <div className="payroll-settings-bottom-actions">
                     <span className="payroll-settings-hint">
-                        Remember to save your changes before leaving this page.
+                        {canUpdatePayroll()
+                            ? "Remember to save your changes before leaving this page."
+                            : "View-only payroll settings access."}
                     </span>
 
-                    <Button
-                        type="submit"
-                        form="payroll-settings-form"
-                        variant="primary"
-                        loading={settingsSaving}
-                        disabled={settingsLoading || settingsSaving}
-                        className="payroll-settings-save-btn"
-                    >
-                        <Save size={16} strokeWidth={2} />
-                        <span>{settingsSaving ? "Saving..." : "Save settings"}</span>
-                    </Button>
+                    {canUpdatePayroll() && (
+                        <Button
+                            type="submit"
+                            form="payroll-settings-form"
+                            variant="primary"
+                            loading={settingsSaving}
+                            disabled={settingsLoading || settingsSaving}
+                            className="payroll-settings-save-btn"
+                        >
+                            <Save size={16} strokeWidth={2} />
+                            <span>{settingsSaving ? "Saving..." : "Save settings"}</span>
+                        </Button>
+                    )}
                 </div>
             </form>
 
