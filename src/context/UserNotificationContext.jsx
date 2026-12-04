@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import notificationAPI from "../services/api/notificationAPI";
 import { useNotification } from "./NotificationContext";
+import { useSmartPolling } from "../hooks/useSmartPolling";
 
 const UserNotificationContext = createContext(null);
 
@@ -87,10 +88,11 @@ export const UserNotificationProvider = ({ children }) => {
     }
   }, []);
 
-  // Initial fetch on mount & tab focus listener
-  useEffect(() => {
-    fetchUnreadCount();
+  // Tab-aware, in-flight guarded periodic sync every 60s (pauses when tab is hidden)
+  useSmartPolling(fetchUnreadCount, 60000, { runImmediately: true });
 
+  // Tab focus & custom notification event listeners
+  useEffect(() => {
     const handleFocus = () => {
       fetchUnreadCount();
     };
@@ -102,15 +104,9 @@ export const UserNotificationProvider = ({ children }) => {
     window.addEventListener("focus", handleFocus);
     window.addEventListener("ignite:notification-update", handleCustomUpdate);
 
-    // Light periodic sync every 60s
-    const interval = setInterval(() => {
-      fetchUnreadCount();
-    }, 60000);
-
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("ignite:notification-update", handleCustomUpdate);
-      clearInterval(interval);
     };
   }, [fetchUnreadCount]);
 

@@ -430,40 +430,7 @@ const Visits = () => {
     };
   }, [isSales]);
 
-  const userLocRef = useRef(currentUserLocation);
-  userLocRef.current = currentUserLocation;
-
-  /* ---------------------------------------------------------------------- */
-  /* Sales Person Live GPS Heartbeat Ping (Every 15s)                       */
-  /* Decoupled from location state to prevent re-render interval loop       */
-  /* ---------------------------------------------------------------------- */
-  useEffect(() => {
-    if (!isSales || gpsStatus !== "success") return;
-
-    let mounted = true;
-    const doPing = async () => {
-      if (document.visibilityState === "hidden") return;
-      const loc = userLocRef.current;
-      if (!loc || !mounted) return;
-      try {
-        await pingFieldSalesLocation({
-          latitude: loc.latitude,
-          longitude: loc.longitude,
-          accuracy: loc.accuracy || 10,
-        });
-      } catch (err) {
-        console.warn("Location ping error:", err);
-      }
-    };
-
-    void doPing();
-    const interval = setInterval(doPing, 20000);
-
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
-  }, [isSales, gpsStatus]);
+  // Global GPS heartbeat pings are handled by useFieldSalesWebTracker in AppLayout.
 
   /* ---------------------------------------------------------------------- */
   /* Manager Live Team Locations Polling (Every 20s)                        */

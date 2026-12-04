@@ -434,11 +434,13 @@ const getCompanyDetails = (response) => {
     };
 };
 
-const getPayrollRecordForPayslip = async (payslip) => {
+const getPayrollRecordForPayslip = async (payslip, cachedRuns = null) => {
     const period = payslip.period ?? payslip.payroll_period ?? payslip.payroll_month;
     if (!period) return null;
 
-    const runs = await getPayrollDrafts();
+    const runs = Array.isArray(cachedRuns) && cachedRuns.length > 0
+        ? cachedRuns
+        : await getPayrollDrafts();
     const matchingRuns = runs
         .filter((run) => String(run.period) === String(period))
         .sort((left, right) => {
@@ -898,28 +900,33 @@ const Payslips = () => {
         try {
             const response = await getPayslip(employee._payslipId);
             const detail = flattenPayslip(response);
-            let payrollRecord = null;
-            try {
-                payrollRecord = await getPayrollRecordForPayslip({ ...employee, ...detail });
-            } catch (error) {
-                console.error("Failed to load full payroll record for payslip:", error);
-                notify(
-                    "error",
-                    error?.response?.data?.detail ||
-                    error?.response?.data?.message ||
-                    "Payslip summary loaded, but complete payroll details could not be retrieved."
-                );
-            }
-            const listFallback = { ...employee };
-            delete listFallback.gross;
-            delete listFallback.deductions;
-            delete listFallback.net;
             const hasCompleteDetails = Boolean(
                 detail.employee_snapshot ||
                 detail.earnings_breakdown ||
                 detail.deductions_breakdown ||
                 detail.attendance_summary
             );
+            let payrollRecord = null;
+            if (!hasCompleteDetails) {
+                try {
+                    payrollRecord = await getPayrollRecordForPayslip(
+                        { ...employee, ...detail },
+                        payrollRuns
+                    );
+                } catch (error) {
+                    console.error("Failed to load full payroll record for payslip:", error);
+                    notify(
+                        "error",
+                        error?.response?.data?.detail ||
+                        error?.response?.data?.message ||
+                        "Payslip summary loaded, but complete payroll details could not be retrieved."
+                    );
+                }
+            }
+            const listFallback = { ...employee };
+            delete listFallback.gross;
+            delete listFallback.deductions;
+            delete listFallback.net;
             if (!payrollRecord && !hasCompleteDetails) {
                 notify(
                     "error",
