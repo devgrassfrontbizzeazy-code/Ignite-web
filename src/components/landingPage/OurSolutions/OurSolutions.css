@@ -276,6 +276,7 @@
   line-height: 19px;
   color: #ffffff;
   cursor: pointer;
+  text-decoration: none;
   transition: all 0.3s ease;
   align-self: flex-start;
 }

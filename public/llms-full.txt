@@ -1,0 +1,58 @@
+# IGNITE — Connected HRMS, Workforce & Field Sales Management System
+
+## Summary
+IGNITE (developed by IGNITE Technologies Pvt. Ltd., Koramangala, Bengaluru, India) is a cloud-based business management platform that unifies Human Resource Management (HRMS), Workforce & Task Management, and Field Sales Operations into a single connected system.
+
+## Who Uses IGNITE?
+- Growing companies and mid-to-enterprise organizations looking to replace fragmented HR spreadsheets, standalone payroll tools, task trackers, and field sales apps with one centralized platform.
+- HR teams and business owners managing employee records, attendance, leave policies, work schedules, and monthly payroll.
+- Field sales teams and regional managers tracking daily customer visits, leads, attendance, and field activity.
+
+## Product Suite
+
+### 1. IGNITE HRMS (Human Resource Management System)
+URL: https://ignite.com/hrms
+- **Employee Management**: Centralized employee profiles, invitation-based onboarding, department and designation mapping, and organization overview.
+- **Attendance & Work Schedules**: Configurable shift/work schedules and daily attendance tracking.
+- **Leave & Holiday Management**: Custom leave policies, annual entitlements, approval workflows, and company holiday calendars.
+- **Payroll & Payslips**: Configurable salary structures, payroll run processing, payroll history, and employee self-service payslips.
+- **Role-Based Access Control (RBAC)**: Granular permissions for Owners, Admins, HR, Team Leads, Managers, and Employees.
+
+### 2. IGNITE Field Sales (Field Force & Sales Management System)
+URL: https://ignite.com/field-sales-management
+- **Daily Visit Planning**: 3-step workflow — Plan Your Day, Track Your Visit, Monitor Performance.
+- **Lead Management**: Capture, edit, assign, and track sales leads.
+- **Customer Visit Tracking**: Log on-site customer visits, meeting notes, and follow-ups.
+- **Field Attendance & Location Tracking**: Combined field check-ins and route timeline visibility synced directly with HRMS.
+- **Sales Monitoring**: Managerial dashboards for rep activity and sales progress.
+
+### 3. IGNITE Workforce & Operations Management
+URL: https://ignite.com/workforce-management
+- **Teams & Task Management**: Cross-functional team collaboration and universal task tracking across departments.
+- **Centralized Governance**: Unified company setup, department/designation hierarchy, and real-time operational visibility across web and mobile.
+
+## Four-Step Onboarding Workflow
+1. **Select**: Choose IGNITE HRMS, IGNITE Field Sales, or the combined platform.
+2. **Configure**: Set up organization details, address, departments, work schedules, and leave policies.
+3. **Onboard**: Invite employees and field sales representatives with role-based permissions.
+4. **Operate**: Run daily HR, attendance, payroll, task, and field sales operations from a unified dashboard.
+
+## Frequently Asked Questions
+
+**What is IGNITE?**
+IGNITE is a unified cloud-based HRMS, workforce management, and field sales management system developed by IGNITE Technologies that brings employee management, attendance, leave policies, payroll processing, task tracking, and field sales visits into one connected platform.
+
+**Can IGNITE replace separate HR, payroll, and team management systems?**
+Yes. IGNITE combines employee directory, attendance, leave management, payroll processing, task and team management, and field sales CRM into a single multi-tenant platform.
+
+**How does IGNITE protect company and employee data?**
+IGNITE uses JWT authentication, multi-tenant company scoping, and granular role-based access control (RBAC) so each user only sees data permitted for their role.
+
+## Contact Information
+- Company: IGNITE Technologies Pvt. Ltd.
+- Address: Koramangala, Bengaluru – 560034, Karnataka, India
+- General Email: hello@ignite.com
+- Sales & Inquiries: info@ignite.com
+- Support: support@ignite.com
+- Phone: +91 98765 43210
+- Contact Page: https://ignite.com/contact

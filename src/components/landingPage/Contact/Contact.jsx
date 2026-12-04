@@ -1,11 +1,12 @@
-import React from 'react';
 import './Contact.css';
+import SeoHead from '../../seo/SeoHead';
 import Navbar from '../Navbar/Navbar';
 import Footer from '../Footer/Footer';
 
 const Contact = () => {
   return (
     <div className="contact-page">
+      <SeoHead routeKey="contact" />
       <Navbar />
 
       <main className="contact-main">

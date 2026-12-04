@@ -5,6 +5,7 @@ import {
   Outlet,
   useLocation,
 } from "react-router-dom";
+import SeoHead from "../seo/SeoHead";
 
 const ProtectedRoute = () => {
   const location = useLocation();
@@ -29,7 +30,12 @@ const ProtectedRoute = () => {
     );
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <SeoHead routeKey="private" />
+      <Outlet />
+    </>
+  );
 };
 
 export default ProtectedRoute;
