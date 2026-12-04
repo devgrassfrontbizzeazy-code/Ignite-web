@@ -7,12 +7,28 @@ const rootDir = process.cwd();
 const distDir = path.join(rootDir, "dist");
 const ssrOutDir = path.join(rootDir, ".ssr-tmp");
 
+function resolveSiteUrl(env) {
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "";
+  const vercelPreview = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "";
+
+  return (
+    env.VITE_SITE_URL ||
+    process.env.VITE_SITE_URL ||
+    vercelProd ||
+    process.env.URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    vercelPreview ||
+    "https://ignite.com"
+  ).replace(/\/+$/, "");
+}
+
 async function prerender() {
   const env = loadEnv("production", rootDir, "");
-  const siteUrl = (env.VITE_SITE_URL || process.env.VITE_SITE_URL || "https://ignite.com").replace(
-    /\/+$/,
-    ""
-  );
+  const siteUrl = resolveSiteUrl(env);
   process.env.VITE_SITE_URL = siteUrl;
 
   const templatePath = path.join(distDir, "index.html");
