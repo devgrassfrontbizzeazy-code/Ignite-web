@@ -11,6 +11,7 @@ import {
 } from "../../../services/api/authAPI";
 
 import BackButton from "../../../components/common/BackButton/BackButton";
+import SeoHead from "../../../components/seo/SeoHead";
 /*
  * Public Create Account page.
  *
@@ -372,6 +373,7 @@ const CreateAccount = () => {
 
   return (
     <div className="login-container">
+      <SeoHead routeKey="signup" />
       {/* Back to Home */}
       <div className="login-back-button">
         <BackButton label="Back" onClick={() => navigate("/")} />

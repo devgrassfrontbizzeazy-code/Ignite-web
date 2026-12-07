@@ -1,0 +1,15 @@
+# IGNITE
+
+> IGNITE is an all-in-one Human Resource Management System (HRMS), Workforce Operations Management System, and Field Sales CRM platform built by IGNITE Technologies Pvt. Ltd. (Bengaluru, India). It unifies employee management, attendance, leave policies, payroll processing, task and team management, and field sales visit tracking in one connected system.
+
+## Core Solutions
+
+- [IGNITE Platform Home](https://ignite.com/): Overview of the connected HRMS, workforce, and field sales operations platform.
+- [IGNITE HRMS](https://ignite.com/hrms): Complete Human Resource Management System covering employee directory, attendance, leave policies, holiday calendars, salary structures, payroll processing, and employee self-service payslips.
+- [IGNITE Field Sales](https://ignite.com/field-sales-management): Field force and sales management software for daily visit planning, lead management, customer visit logging, field attendance, location tracking, and team performance monitoring.
+- [IGNITE Workforce Management](https://ignite.com/workforce-management): Unified team, task, work schedule, department, designation, and role-based access management system.
+- [Contact IGNITE](https://ignite.com/contact): Request a product demo, pricing, or enterprise consultation.
+
+## Optional Reference
+
+- [Full Platform Documentation for AI Assistants](https://ignite.com/llms-full.txt): Detailed capabilities, architecture, setup steps, comparison summary, and FAQs.

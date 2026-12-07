@@ -1,10 +1,6 @@
-import React from "react";
 import { useNavigate } from "react-router-dom";
 import "./Hero.css";
 import heroImage from "../../../assets/landing/hero.jpg";
-import secureIcon from "../../../assets/landing/secure.png";
-import accessIcon from "../../../assets/landing/access.png";
-import scalableIcon from "../../../assets/landing/scalable.png";
 
 const Hero = () => {
   const navigate = useNavigate();
@@ -134,7 +130,7 @@ const Hero = () => {
           <div className="desktop-mockup">
             <img
               src={heroImage}
-              alt="IGNITE Dashboard - Desktop View"
+              alt="IGNITE HRMS, Workforce, and Field Sales Management System Desktop Dashboard"
               className="desktop-image"
             />
           </div>

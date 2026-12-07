@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import BackButton from "../../../components/common/BackButton/BackButton";
+import SeoHead from "../../../components/seo/SeoHead";
 import logo from "../../../assets/logo.png";
 import "./Login.css";
 
@@ -232,6 +233,7 @@ const Login = () => {
 
   return (
     <div className="login-container">
+      <SeoHead routeKey="login" />
       {/* Back to Home */}
       <div className="login-back-button">
         <BackButton label="Back" onClick={() => navigate("/")} />

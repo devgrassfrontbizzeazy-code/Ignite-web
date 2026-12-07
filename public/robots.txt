@@ -1,0 +1,69 @@
+# IGNITE Robots & AI Crawler Policy
+User-agent: *
+Allow: /
+Allow: /hrms
+Allow: /field-sales-management
+Allow: /workforce-management
+Allow: /contact
+Allow: /llms.txt
+Allow: /llms-full.txt
+
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /company-setup
+Disallow: /company/
+Disallow: /account/
+Disallow: /employees
+Disallow: /field-sales
+Disallow: /attendance
+Disallow: /leaves
+Disallow: /holidays
+Disallow: /my-payslips
+Disallow: /tasks
+Disallow: /teams
+Disallow: /work-management
+Disallow: /work-schedule
+Disallow: /leave-policies
+Disallow: /organization-overview
+Disallow: /roles-permissions
+Disallow: /departments
+Disallow: /designations
+Disallow: /profile
+Disallow: /settings
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /accept-invite
+Disallow: /accept-invitation
+Disallow: /api/
+
+# Search & Generative AI Crawlers
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+Sitemap: https://ignite.com/sitemap.xml

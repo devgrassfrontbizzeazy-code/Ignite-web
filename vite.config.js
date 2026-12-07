@@ -22,11 +22,33 @@ const readEnvFile = (filePath) => {
   return result
 }
 
+function resolveSiteUrl(env) {
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : ''
+  const vercelPreview = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : ''
+
+  return (
+    env.VITE_SITE_URL ||
+    process.env.VITE_SITE_URL ||
+    vercelProd ||
+    process.env.URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    vercelPreview ||
+    'https://ignite.com'
+  ).replace(/\/+$/, '')
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const backendTarget = env.VITE_BACKEND_URL || 'http://127.0.0.1:8000'
-  const define = {}
+  const siteUrl = resolveSiteUrl(env)
+  const define = {
+    'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl),
+  }
 
   if (command === 'build') {
     const nonLocalProdEnv = {

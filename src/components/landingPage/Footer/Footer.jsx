@@ -1,4 +1,4 @@
-import React from 'react';
+import { Link } from 'react-router-dom';
 import './Footer.css';
 
 export default function Footer() {
@@ -8,13 +8,18 @@ export default function Footer() {
       links: [
         {
           name: 'IGNITE HRMS',
-          href: '#hrms',
+          to: '/hrms',
           icon: '/images/Website Footer/Link/Icon-9.svg',
         },
         {
           name: 'IGNITE Field Sales',
-          href: '#field-sales',
+          to: '/field-sales-management',
           icon: '/images/Website Footer/Link/Icon-8.svg',
+        },
+        {
+          name: 'Workforce Management',
+          to: '/workforce-management',
+          icon: '/images/Website Footer/Link/Icon-7.svg',
         },
       ],
     },
@@ -23,12 +28,12 @@ export default function Footer() {
       links: [
         {
           name: 'About Us',
-          href: '#about',
+          to: '/workforce-management',
           icon: '/images/Website Footer/Link/Icon-7.svg',
         },
         {
           name: 'Contact Us',
-          href: '#contact',
+          to: '/contact',
           icon: '/images/Website Footer/Link/Icon-6.svg',
         },
       ],
@@ -38,17 +43,17 @@ export default function Footer() {
       links: [
         {
           name: 'Help',
-          href: '#help',
+          to: '/contact',
           icon: '/images/Website Footer/Link/Icon-5.svg',
         },
         {
-          name: 'Documentation',
-          href: '#docs',
+          name: 'AI & LLM Docs',
+          href: '/llms.txt',
           icon: '/images/Website Footer/Link/Icon-4.svg',
         },
         {
           name: 'FAQs',
-          href: '#faqs',
+          to: '/#faqs',
           icon: '/images/Website Footer/Link/Icon-10.svg',
         },
       ],
@@ -58,12 +63,12 @@ export default function Footer() {
       links: [
         {
           name: 'Privacy Policy',
-          href: '#privacy',
+          to: '/contact',
           icon: '/images/Website Footer/Link/Icon-3.svg',
         },
         {
           name: 'Terms & Conditions',
-          href: '#terms',
+          to: '/contact',
           icon: '/images/Website Footer/Link/Icon-2.svg',
         },
       ],
@@ -83,7 +88,7 @@ export default function Footer() {
         },
         {
           name: 'Bengaluru, India',
-          href: '#location',
+          to: '/contact',
           icon: '/images/Website Footer/Link/Icon.svg',
         },
       ],
@@ -96,14 +101,14 @@ export default function Footer() {
         <div className="ignite-footer__grid">
           {/* Brand Column */}
           <div className="ignite-footer__brand">
-            <a href="/" className="ignite-footer__logo-wrap" aria-label="IGNITE Home">
+            <Link to="/" className="ignite-footer__logo-wrap" aria-label="IGNITE Home">
               <img
                 src="/images/Website Footer/Logo Mark/Footer.svg"
                 alt="IGNITE Logo"
                 className="ignite-footer__logo-img"
               />
               <span className="ignite-footer__logo-text">IGNITE</span>
-            </a>
+            </Link>
 
             <p className="ignite-footer__tagline">
               A connected platform for
@@ -173,15 +178,27 @@ export default function Footer() {
               <ul className="ignite-footer__link-list">
                 {section.links.map((link) => (
                   <li key={link.name} className="ignite-footer__link-item">
-                    <a href={link.href} className="ignite-footer__link">
-                      <img
-                        src={link.icon}
-                        alt=""
-                        className="ignite-footer__link-icon"
-                        aria-hidden="true"
-                      />
-                      <span>{link.name}</span>
-                    </a>
+                    {link.to ? (
+                      <Link to={link.to} className="ignite-footer__link">
+                        <img
+                          src={link.icon}
+                          alt=""
+                          className="ignite-footer__link-icon"
+                          aria-hidden="true"
+                        />
+                        <span>{link.name}</span>
+                      </Link>
+                    ) : (
+                      <a href={link.href} className="ignite-footer__link">
+                        <img
+                          src={link.icon}
+                          alt=""
+                          className="ignite-footer__link-icon"
+                          aria-hidden="true"
+                        />
+                        <span>{link.name}</span>
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

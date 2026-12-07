@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ShieldAlert, AlertTriangle, RefreshCw, ArrowLeft, LogOut } from "lucide-react";
 import useSuperAdminAuth from "../hooks/useSuperAdminAuth";
+import SeoHead from "../../../components/seo/SeoHead";
 import "./SuperAdminGuard.css";
 
 export default function SuperAdminGuard() {
@@ -127,5 +128,10 @@ export default function SuperAdminGuard() {
   }
 
   // 5. Authorized Platform Super Admin
-  return <Outlet context={{ superAdminUser }} />;
+  return (
+    <>
+      <SeoHead routeKey="private" />
+      <Outlet context={{ superAdminUser }} />
+    </>
+  );
 }

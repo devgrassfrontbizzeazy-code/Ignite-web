@@ -14,6 +14,9 @@ import { isFieldSalesManager, canViewTeams } from "./utils/permissionUtils";
 
 /* Website */
 import HomePage from "./pages/landingPage/HomePage";
+import HrmsSolutionPage from "./pages/landingPage/HrmsSolutionPage";
+import FieldSalesSolutionPage from "./pages/landingPage/FieldSalesSolutionPage";
+import WorkforceSolutionPage from "./pages/landingPage/WorkforceSolutionPage";
 import Contact from "./components/landingPage/Contact/Contact";
 
 /* Authentication */
@@ -242,7 +245,9 @@ export default function App() {
                 ===================================================== */}
 
                 <Route path="/" element={<HomePage />} />
-
+                <Route path="/hrms" element={<HrmsSolutionPage />} />
+                <Route path="/field-sales-management" element={<FieldSalesSolutionPage />} />
+                <Route path="/workforce-management" element={<WorkforceSolutionPage />} />
                 <Route path="/contact" element={<Contact />} />
 
                 {/* =====================================================

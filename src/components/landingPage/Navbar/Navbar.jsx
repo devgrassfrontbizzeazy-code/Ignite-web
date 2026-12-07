@@ -1,29 +1,50 @@
 
-import React, { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Navbar.css";
 import LightLogo from "../../../assets/logo.png";
 
-const Navbar = () => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
+function subscribeAuth(callback) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  window.addEventListener("ignite:user-updated", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("ignite:user-updated", callback);
+  };
+}
 
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const isAuthenticated = Boolean(
+function getAuthSnapshot() {
+  if (typeof window === "undefined") return "guest";
+  const hasToken = Boolean(
     localStorage.getItem("accessToken") ||
     localStorage.getItem("access_token") ||
     localStorage.getItem("refreshToken") ||
     localStorage.getItem("refresh_token")
   );
-
-  let storedUser = {};
+  if (!hasToken) return "guest";
   try {
-    storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-  } catch (e) {
-    storedUser = {};
+    const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
+    return storedUser?.is_field_sales ? "field-sales" : "dashboard";
+  } catch {
+    return "dashboard";
   }
-  const dashboardPath = storedUser?.is_field_sales ? "/field-sales" : "/dashboard";
+}
+
+const Navbar = () => {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const authMode = useSyncExternalStore(
+    subscribeAuth,
+    getAuthSnapshot,
+    () => "guest"
+  );
+
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isAuthenticated = authMode !== "guest";
+  const dashboardPath =
+    authMode === "field-sales" ? "/field-sales" : "/dashboard";
 
   const navItems = [
     { label: "Home", path: "/" },

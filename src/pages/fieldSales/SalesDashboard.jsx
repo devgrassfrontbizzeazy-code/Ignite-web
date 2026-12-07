@@ -284,8 +284,8 @@ const SalesDashboard = () => {
     fetchDashboardData(false);
   }, [fetchDashboardData]);
 
-  // Tab-aware, in-flight guarded dashboard sync (every 30s)
-  useSmartPolling(() => fetchDashboardData(true), 30000);
+  // Tab-aware, in-flight guarded dashboard sync (every 2 minutes)
+  useSmartPolling(() => fetchDashboardData(true), 120000);
 
   // Browser Geolocation Setup
   const requestLocation = useCallback(() => {

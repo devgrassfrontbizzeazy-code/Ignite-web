@@ -9,8 +9,9 @@ import { attendanceAPI } from "../services/api/attendanceAPI";
 /**
  * Global Real-Time Web Tracking Hook for Field Sales Personnel
  *
- * Sends GPS heartbeat pings every 5 seconds while the salesperson
- * is on shift or has an active visit in progress, ensuring real-time active/inactive status.
+ * Sends GPS heartbeat pings every 45 seconds while the salesperson
+ * is on shift or has an active visit in progress, and notifies the backend
+ * only when tracking status changes.
  */
 export default function useFieldSalesWebTracker() {
   const lastPingTimeRef = useRef(0);
@@ -19,6 +20,7 @@ export default function useFieldSalesWebTracker() {
   const isPingingRef = useRef(false);
   const lastStatusCheckTimeRef = useRef(0);
   const isTrackingAllowedRef = useRef(false);
+  const lastToggledStateRef = useRef(null);
 
   useEffect(() => {
     // 1. Resolve logged-in user from localStorage
@@ -52,12 +54,12 @@ export default function useFieldSalesWebTracker() {
 
     let isCancelled = false;
 
-    // 2. Sender function: sends GPS ping every 15-20 seconds
+    // 2. Sender function: sends GPS ping on a 45-second cadence
     const sendLocationPing = async (latitude, longitude, accuracy) => {
       if (document.visibilityState === "hidden") return;
       const now = Date.now();
-      // Enforce 14s debounce so it sends cleanly on the 15-20 second cadence
-      if (now - lastPingTimeRef.current < 14000) return;
+      // Enforce 45s debounce to keep backend write load low
+      if (now - lastPingTimeRef.current < 45000) return;
       if (isPingingRef.current) return;
 
       isPingingRef.current = true;
@@ -140,17 +142,25 @@ export default function useFieldSalesWebTracker() {
 
         const isTrackingAllowed = isTrackingAllowedRef.current;
 
+        const syncTrackingToggle = (nextActive) => {
+          if (lastToggledStateRef.current === nextActive) return;
+          lastToggledStateRef.current = nextActive;
+          toggleFieldSalesLocation(nextActive).catch(() => {
+            lastToggledStateRef.current = null;
+          });
+        };
+
         if (!isTrackingAllowed) {
           if (watchIdRef.current !== null) {
             navigator.geolocation.clearWatch(watchIdRef.current);
             watchIdRef.current = null;
           }
-          toggleFieldSalesLocation(false).catch(() => {});
+          syncTrackingToggle(false);
           return;
         }
 
-        // Active tracking is enabled
-        toggleFieldSalesLocation(true).catch(() => {});
+        // Active tracking is enabled (only notify backend on state transition)
+        syncTrackingToggle(true);
 
         // Start watcher if not running
         if (watchIdRef.current === null) {
@@ -180,8 +190,11 @@ export default function useFieldSalesWebTracker() {
                 }
               },
               (err) => {
-                if (err.code === 1) {
-                  toggleFieldSalesLocation(false).catch(() => {});
+                if (err.code === 1 && lastToggledStateRef.current !== false) {
+                  lastToggledStateRef.current = false;
+                  toggleFieldSalesLocation(false).catch(() => {
+                    lastToggledStateRef.current = null;
+                  });
                 }
               },
               { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
@@ -202,9 +215,9 @@ export default function useFieldSalesWebTracker() {
       }
     };
 
-    // Run immediately and poll every 20 seconds for real-time active/inactive status
+    // Run immediately and poll every 45 seconds for tracking sync
     void checkAndSyncTracking(true);
-    const syncIntervalId = setInterval(() => checkAndSyncTracking(false), 20000);
+    const syncIntervalId = setInterval(() => checkAndSyncTracking(false), 45000);
 
     const onAttendanceSync = () => checkAndSyncTracking(true);
     window.addEventListener("ignite:attendance-sync", onAttendanceSync);

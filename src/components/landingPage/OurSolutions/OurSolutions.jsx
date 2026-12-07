@@ -1,4 +1,4 @@
-import React from "react";
+import { Link } from "react-router-dom";
 import "./OurSolutions.css";
 import hrmsIconImg from "../../../assets/landing/hrms-icon.png";
 import fieldIconImg from "../../../assets/landing/field-icon.png";
@@ -76,7 +76,7 @@ const OurSolutions = () => {
           </div>
 
           {/* CTA Button */}
-          <button className="cta-button hrms-cta">
+          <Link to="/hrms" className="cta-button hrms-cta">
             Explore HRMS
             <svg
               width="18"
@@ -84,6 +84,7 @@ const OurSolutions = () => {
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
             >
               <path
                 d="M5 12h14M12 5l7 7-7 7"
@@ -93,14 +94,14 @@ const OurSolutions = () => {
                 strokeLinejoin="round"
               />
             </svg>
-          </button>
+          </Link>
         </div>
 
         {/* Dashboard Image */}
         <div className="card-visual">
           <img
             src={hrmsImage}
-            alt="HRMS Dashboard"
+            alt="IGNITE HRMS Employee, Attendance, Leave, and Payroll Dashboard"
             className="dashboard-image"
           />
         </div>
@@ -164,7 +165,7 @@ const OurSolutions = () => {
           </div>
 
           {/* CTA Button */}
-          <button className="cta-button field-sales-cta">
+          <Link to="/field-sales-management" className="cta-button field-sales-cta">
             Explore Field Sales
             <svg
               width="18"
@@ -172,6 +173,7 @@ const OurSolutions = () => {
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
             >
               <path
                 d="M5 12h14M12 5l7 7-7 7"
@@ -181,7 +183,7 @@ const OurSolutions = () => {
                 strokeLinejoin="round"
               />
             </svg>
-          </button>
+          </Link>
         </div>
 
         {/* Field Sales Workflow */}
