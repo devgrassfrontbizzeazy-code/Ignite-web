@@ -240,6 +240,15 @@ export default function CompanyDetails({ mode = "setup" }) {
         setError(logoMsg);
       } else if (backendError?.detail) {
         setError(backendError.detail);
+      } else if (backendError && typeof backendError === "object") {
+        const fieldMessages = Object.entries(backendError)
+          .map(([field, msgs]) => {
+            const text = Array.isArray(msgs) ? msgs.join(" ") : String(msgs);
+            return field === "non_field_errors" ? text : `${field}: ${text}`;
+          })
+          .filter(Boolean)
+          .join(" ");
+        setError(fieldMessages || "Unable to save company details.");
       } else {
         setError("Unable to save company details.");
       }

@@ -1,9 +1,8 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
     CalendarDays,
     Calendar,
-    CircleAlert,
     CheckCircle2,
     Eye,
     FileText,
@@ -15,7 +14,6 @@ import {
     Lock,
     TrendingUp,
     TrendingDown,
-    Building2,
     AlertTriangle,
     Users,
     History,
@@ -175,10 +173,10 @@ export default function PayrollHistory() {
         onConfirm: null,
     });
 
-    const fetchRuns = useCallback(async () => {
+    const fetchRuns = useCallback(async (forceFresh = false) => {
         setLoading(true);
         try {
-            const response = await getPayrollDrafts();
+            const response = await getPayrollDrafts({}, forceFresh ? { skipCache: true } : {});
             const list = unwrapList(response);
             setRuns(list.map((run) => ({
                 ...run,
@@ -585,7 +583,7 @@ export default function PayrollHistory() {
                         <option value="cancelled">Cancelled</option>
                     </select>
 
-                    <Button variant="secondary" onClick={fetchRuns} disabled={loading}>
+                    <Button variant="secondary" onClick={() => fetchRuns(true)} disabled={loading}>
                         <RefreshCw size={16} />
                         {loading ? "Loading..." : "Refresh"}
                     </Button>
@@ -747,7 +745,7 @@ export default function PayrollHistory() {
                                         <>
                                             <span>•</span>
                                             <span className="meta-highlight">
-                                                Approved by {selectedRun.approvedBy || selectedRun.approved_by || "Accountant"} on {formatDateTime(selectedRun.approvedAt || selectedRun.approved_at)}
+                                                Approved by {selectedRun.approved_by_name || selectedRun.approvedBy || "Accountant"} on {formatDateTime(selectedRun.approvedAt || selectedRun.approved_at)}
                                             </span>
                                         </>
                                     )}
@@ -755,7 +753,7 @@ export default function PayrollHistory() {
                                         <>
                                             <span>•</span>
                                             <span className="meta-highlight">
-                                                Finalized by {selectedRun.finalizedBy || selectedRun.finalized_by || "Accountant"} on {formatDateTime(selectedRun.finalizedAt || selectedRun.finalized_at)}
+                                                Finalized by {selectedRun.finalized_by_name || selectedRun.finalizedBy || "Accountant"} on {formatDateTime(selectedRun.finalizedAt || selectedRun.finalized_at)}
                                             </span>
                                         </>
                                     )}
@@ -763,7 +761,7 @@ export default function PayrollHistory() {
                                         <>
                                             <span>•</span>
                                             <span className="meta-highlight">
-                                                Locked by {selectedRun.lockedBy || selectedRun.locked_by || "Accountant"} on {formatDateTime(selectedRun.lockedAt || selectedRun.locked_at)}
+                                                Locked by {selectedRun.locked_by_name || selectedRun.lockedBy || "Accountant"} on {formatDateTime(selectedRun.lockedAt || selectedRun.locked_at)}
                                             </span>
                                         </>
                                     )}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import api from "../../services/api/axios";
+import api, { clearAuthSession } from "../../services/api/axios";
 
 const ROUTE_PREFETCH_MAP = {
   "/departments": () => api.get("/department/"),
@@ -13,7 +13,7 @@ const ROUTE_PREFETCH_MAP = {
   "/work-schedule": () => api.get("/work-schedule/"),
   "/leave-policies": () => api.get("/leave-policies/"),
   "/account/payslips": () => api.get("/account/payslips/"),
-  "/my-payslips": () => api.get("/account/my-payroll/"),
+  "/my-payslips": () => api.get("/account/payslips/my/"),
 };
 
 const prefetchRoute = (path) => {
@@ -26,7 +26,7 @@ import darkLogo from "../../assets/dark_logo-removebg.png";
 import { getCurrentUser } from "../../services/api/authAPI";
 import { getEmployees } from "../../services/api/employeeAPI";
 import { useTeamsTasks } from "../../context/TeamsTasksContext";
-import { canViewWorkManagement, canViewTeams, canViewPayroll } from "../../utils/permissionUtils";
+import { canViewTeams, canViewPayroll } from "../../utils/permissionUtils";
 
 /* ==========================================================================
    Icons
@@ -197,15 +197,6 @@ const VisitsIcon = () => (
   <svg {...iconProps}>
     <path d="M10 17s5-4.2 5-8.2a5 5 0 1 0-10 0C5 12.8 10 17 10 17Z" />
     <circle cx="10" cy="8.5" r="1.7" />
-  </svg>
-);
-
-const CustomersIcon = () => (
-  <svg {...iconProps}>
-    <circle cx="7" cy="7" r="2.5" />
-    <circle cx="14" cy="8" r="2" />
-    <path d="M2.5 16.5c0-3 2-5 4.5-5s4.5 2 4.5 5" />
-    <path d="M12.5 12.5c2.2.3 3.7 1.7 4 4" />
   </svg>
 );
 
@@ -516,16 +507,9 @@ export default function Sidebar({
   });
 
   const [activeSystem, setActiveSystem] = useState(() => {
-    return localStorage.getItem("ignite_active_system") || "hrms";
-  });
-
-  const [companyLogo, setCompanyLogo] = useState(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user") || "{}");
-      return u.company_logo || u.company_logo_url || u.companyLogo || null;
-    } catch {
-      return null;
-    }
+    const fsEnabled = localStorage.getItem("ignite_field_sales_enabled") === "true";
+    const stored = localStorage.getItem("ignite_active_system") || "hrms";
+    return !fsEnabled && stored === "field-sales" ? "hrms" : stored;
   });
 
   const [fieldSalesEnabled, setFieldSalesEnabled] = useState(() => {
@@ -576,21 +560,6 @@ export default function Sidebar({
         const userPhoto = merged.profile_photo_url || merged.photo_url || merged.profilePhotoUrl || merged.photoUrl;
         if (userPhoto) {
           setProfilePhoto(userPhoto);
-        }
-
-        const logoUrl = merged.company_logo || merged.company_logo_url || merged.companyLogo;
-        if (logoUrl) {
-          setCompanyLogo(logoUrl);
-        } else {
-          try {
-            const compRes = await import("../../services/api/companyAPI").then(m => m.getCompany());
-            const fetchedLogo = compRes?.data?.logo_url || compRes?.logo_url;
-            if (fetchedLogo) {
-              setCompanyLogo(fetchedLogo);
-            }
-          } catch {
-            // Ignore company get error
-          }
         }
 
         const existingName =
@@ -683,7 +652,7 @@ export default function Sidebar({
       window.removeEventListener("ignite:user-updated", syncUser);
       window.removeEventListener("storage", syncUser);
     };
-  }, []);
+  }, [userRole]);
 
   /* ------------------------------------------------------------------------
      Sync Field Sales activation
@@ -720,17 +689,6 @@ export default function Sidebar({
       window.removeEventListener("storage", handleFieldSalesUpdate);
     };
   }, []);
-
-  /* ------------------------------------------------------------------------
-     Validate persisted workspace
-     ------------------------------------------------------------------------ */
-
-  useEffect(() => {
-    if (!fieldSalesEnabled && activeSystem === "field-sales") {
-      setActiveSystem("hrms");
-      localStorage.setItem("ignite_active_system", "hrms");
-    }
-  }, [fieldSalesEnabled, activeSystem]);
 
   /* ------------------------------------------------------------------------
      Profile menu
@@ -815,8 +773,6 @@ export default function Sidebar({
     userPermissions.includes("field_sales.employees_manage") ||
     userPermissions.includes("field_sales.manage");
 
-  const effectiveFieldSalesEnabled = fieldSalesEnabled || isFieldSalesUser;
-
   /* ------------------------------------------------------------------------
      Work Management access
      ------------------------------------------------------------------------ */
@@ -829,15 +785,6 @@ export default function Sidebar({
     userPermissions.includes("teams.view_team") ||
     canViewTeams(user) ||
     workManagementAccess?.canViewTeams === true;
-
-  const hasWorkManagementAccess =
-    isAdminOrOwner ||
-    userPermissions.includes("*") ||
-    canViewWorkManagement(user) ||
-    userPermissions.includes("view_task") ||
-    userPermissions.includes("tasks.view") ||
-    workManagementAccess?.hasAccess === true ||
-    true; // Universal access to Tasks for all employees
 
   /* ------------------------------------------------------------------------
      HRMS RBAC
@@ -1065,11 +1012,7 @@ export default function Sidebar({
   };
 
   const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("refresh_token");
-    localStorage.removeItem("user");
+    clearAuthSession();
     localStorage.removeItem("ignite_active_system");
 
     window.dispatchEvent(

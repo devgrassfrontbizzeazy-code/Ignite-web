@@ -10,13 +10,13 @@ export const unwrapList = (response) => {
     return [];
 };
 
-const getAllPages = async (url, params = {}) => {
+const getAllPages = async (url, params = {}, requestConfig = {}) => {
     const results = [];
     let pageParams = params;
     const visitedPages = new Set();
 
     while (true) {
-        const response = await api.get(url, { params: pageParams });
+        const response = await api.get(url, { ...requestConfig, params: pageParams });
         const payload = response?.data?.data ?? response?.data;
         const pageResults = Array.isArray(payload)
             ? payload
@@ -61,8 +61,8 @@ export const triggerBlobDownload = (blobData, defaultFilename = "download.pdf") 
 // -------------------------------------------------------------
 // Payroll Settings (/account/payroll-settings/)
 // -------------------------------------------------------------
-export const getPayrollSettings = async () => {
-    const response = await api.get("/account/payroll-settings/");
+export const getPayrollSettings = async (requestConfig = {}) => {
+    const response = await api.get("/account/payroll-settings/", requestConfig);
     return response.data;
 };
 
@@ -81,16 +81,16 @@ export const patchPayrollSettings = async (data) => {
     return response.data;
 };
 
-export const getPayrollOverview = async () => {
-    const response = await api.get("/account/payroll/overview/");
+export const getPayrollOverview = async (requestConfig = {}) => {
+    const response = await api.get("/account/payroll/overview/", requestConfig);
     return response.data;
 };
 
 // -------------------------------------------------------------
 // Salary Components (/account/salary-components/)
 // -------------------------------------------------------------
-export const getSalaryComponents = async (params = {}) => {
-    return getAllPages("/account/salary-components/", params);
+export const getSalaryComponents = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/salary-components/", params, requestConfig);
 };
 
 export const getSalaryComponent = async (id) => {
@@ -121,12 +121,12 @@ export const deleteSalaryComponent = async (id) => {
 // -------------------------------------------------------------
 // Salary Structures (/account/salary-structures/)
 // -------------------------------------------------------------
-export const getSalaryStructures = async (params = {}) => {
-    return getAllPages("/account/salary-structures/", params);
+export const getSalaryStructures = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/salary-structures/", params, requestConfig);
 };
 
-export const getMySalaryStructures = async (params = {}) => {
-    return getAllPages("/account/salary-structures/my/", params);
+export const getMySalaryStructures = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/salary-structures/my/", params, requestConfig);
 };
 
 export const getSalaryStructure = async (id) => {
@@ -175,11 +175,26 @@ export const exportSalaryStructures = async (params = {}) => {
     return response.data;
 };
 
+export const previewSalaryStructure = async (payload) => {
+    const response = await api.post("/account/salary-structures/preview/", payload);
+    return response.data;
+};
+
+export const overrideStructureComponent = async (structureId, data) => {
+    const response = await api.post(`/account/salary-structures/${structureId}/override-component/`, data);
+    return response.data;
+};
+
+export const restoreStructureComponent = async (structureId, data) => {
+    const response = await api.post(`/account/salary-structures/${structureId}/restore-component/`, data);
+    return response.data;
+};
+
 // -------------------------------------------------------------
 // Salary Templates (/account/salary-templates/)
 // -------------------------------------------------------------
-export const getSalaryTemplates = async (params = {}) => {
-    return getAllPages("/account/salary-templates/", params);
+export const getSalaryTemplates = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/salary-templates/", params, requestConfig);
 };
 
 export const getSalaryTemplate = async (id) => {
@@ -202,8 +217,8 @@ export const patchSalaryTemplate = async (id, data) => {
     return response.data;
 };
 
-export const deleteSalaryTemplate = async (id) => {
-    const response = await api.delete(`/account/salary-templates/${id}/`);
+export const deleteSalaryTemplate = async (id, params = {}) => {
+    const response = await api.delete(`/account/salary-templates/${id}/`, { params });
     return response.data;
 };
 
@@ -218,12 +233,12 @@ export const calculatePayroll = async (payloadOrParams) => {
 // -------------------------------------------------------------
 // Payroll Drafts & Lifecycle (/account/payroll/drafts/)
 // -------------------------------------------------------------
-export const getPayrollDrafts = async (params = {}) => {
-    return getAllPages("/account/payroll/drafts/", params);
+export const getPayrollDrafts = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/payroll/drafts/", params, requestConfig);
 };
 
-export const getPayrollDraft = async (id) => {
-    const response = await api.get(`/account/payroll/drafts/${id}/`);
+export const getPayrollDraft = async (id, requestConfig = { skipCache: true }) => {
+    const response = await api.get(`/account/payroll/drafts/${id}/`, requestConfig);
     return response.data;
 };
 
@@ -247,6 +262,35 @@ export const adjustPayrollRecord = async (id, recordId, data) => {
         `/account/payroll/drafts/${id}/adjust-record/${recordId}/`,
         data
     );
+    return response.data;
+};
+
+export const overridePayrollRecordComponent = async (id, recordId, data) => {
+    const response = await api.post(
+        `/account/payroll/drafts/${id}/override-component/${recordId}/`,
+        data
+    );
+    return response.data;
+};
+
+export const restorePayrollRecordComponent = async (id, recordId, data) => {
+    const response = await api.post(
+        `/account/payroll/drafts/${id}/restore-component/${recordId}/`,
+        data
+    );
+    return response.data;
+};
+
+export const setPayrollRecordEncashment = async (id, recordId, data) => {
+    const response = await api.post(
+        `/account/payroll/drafts/${id}/set-encashment/${recordId}/`,
+        data
+    );
+    return response.data;
+};
+
+export const getEncashmentEligibility = async (params = {}, requestConfig = { skipCache: true }) => {
+    const response = await api.get("/account/payroll/encashment-eligibility/", { ...requestConfig, params });
     return response.data;
 };
 
@@ -285,12 +329,12 @@ export const exportPayrollRun = async (id) => {
 // -------------------------------------------------------------
 // Payslips (/account/payslips/)
 // -------------------------------------------------------------
-export const getPayslips = async (params = {}) => {
-    return getAllPages("/account/payslips/", params);
+export const getPayslips = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/payslips/", params, requestConfig);
 };
 
-export const getMyPayslips = async (params = {}) => {
-    return getAllPages("/account/payslips/my/", params);
+export const getMyPayslips = async (params = {}, requestConfig = {}) => {
+    return getAllPages("/account/payslips/my/", params, requestConfig);
 };
 
 export const getPayslip = async (id) => {

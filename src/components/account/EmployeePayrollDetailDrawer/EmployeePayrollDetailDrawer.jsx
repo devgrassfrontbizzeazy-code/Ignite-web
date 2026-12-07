@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import {
     CalendarDays,
     CircleAlert,
@@ -11,7 +11,6 @@ import {
     User,
     Building2,
     FileText,
-    ArrowRight,
     TrendingUp,
     TrendingDown,
     Lock,
@@ -19,7 +18,14 @@ import {
 
 import Drawer from "../../common/Drawer/Drawer";
 import Button from "../../common/Button/Button";
-import { adjustPayrollRecord, recalculatePayrollDraft } from "../../../services/api/accountAPI";
+import {
+    adjustPayrollRecord,
+    recalculatePayrollDraft,
+    overridePayrollRecordComponent,
+    restorePayrollRecordComponent,
+    setPayrollRecordEncashment,
+    getEncashmentEligibility,
+} from "../../../services/api/accountAPI";
 import { useNotification } from "../../../context/NotificationContext";
 import { canUpdatePayroll } from "../../../utils/permissionUtils";
 import "./EmployeePayrollDetailDrawer.css";
@@ -30,25 +36,6 @@ const money = (amount) =>
         currency: "INR",
         maximumFractionDigits: 2,
     }).format(Number(amount) || 0);
-
-const formatMethod = (method) => {
-    if (!method) return "Fixed";
-    const str = String(method).toUpperCase();
-    switch (str) {
-        case "FIXED":
-            return "Fixed Amount";
-        case "PERCENTAGE":
-            return "Percentage";
-        case "PER_DAY":
-            return "Per Day Pro-rata";
-        case "SLAB":
-            return "Tax/Slab Based";
-        case "MANUAL":
-            return "Manual Input";
-        default:
-            return method;
-    }
-};
 
 export default function EmployeePayrollDetailDrawer({
     open,
@@ -65,20 +52,59 @@ export default function EmployeePayrollDetailDrawer({
 
     const [saving, setSaving] = useState(false);
     const [recalculating, setRecalculating] = useState(false);
+    const [overrideTarget, setOverrideTarget] = useState(null); // { code, name, amount }
+    const [overrideAmount, setOverrideAmount] = useState("");
+    const [overrideReason, setOverrideReason] = useState("");
+    const [overrideSaving, setOverrideSaving] = useState(false);
+    const [encashmentOptions, setEncashmentOptions] = useState([]);
+    const [encPolicyId, setEncPolicyId] = useState("");
+    const [encDays, setEncDays] = useState("");
+    const [encSaving, setEncSaving] = useState(false);
 
     // Form inputs for supported payroll-period adjustments
     const [bonus, setBonus] = useState("");
     const [deduction, setDeduction] = useState("");
     const [notes, setNotes] = useState("");
 
-    // Populate existing manual adjustments when record changes
+    // Populate existing manual adjustments & load encashment eligibility when record changes
     useEffect(() => {
         if (!record) return;
+        let cancelled = false;
         const currentAdj = record.manual_adjustments || record.manualAdjustments || {};
-        setBonus(currentAdj.bonus !== undefined && currentAdj.bonus !== null ? String(currentAdj.bonus) : "");
-        setDeduction(currentAdj.deduction !== undefined && currentAdj.deduction !== null ? String(currentAdj.deduction) : "");
-        setNotes(currentAdj.notes ? String(currentAdj.notes) : "");
-    }, [record]);
+        const empId = record.employee || record.employee_id || record.employeeId;
+
+        void Promise.resolve().then(() => {
+            if (cancelled) return;
+            setBonus(currentAdj.bonus !== undefined && currentAdj.bonus !== null ? String(currentAdj.bonus) : "");
+            setDeduction(currentAdj.deduction !== undefined && currentAdj.deduction !== null ? String(currentAdj.deduction) : "");
+            setNotes(currentAdj.notes ? String(currentAdj.notes) : "");
+            setOverrideTarget(null);
+            setOverrideAmount("");
+            setOverrideReason("");
+        });
+
+        if (open && empId && period && String(runStatus || "DRAFT").toUpperCase() === "DRAFT" && runId) {
+            getEncashmentEligibility({ period, employee_id: empId, run_id: runId })
+                .then((res) => {
+                    if (cancelled) return;
+                    const list = Array.isArray(res?.results) ? res.results : [];
+                    setEncashmentOptions(list);
+                    if (list.length > 0) {
+                        setEncPolicyId((prev) => prev || String(list[0].leave_policy_id));
+                    }
+                })
+                .catch(() => {
+                    if (!cancelled) setEncashmentOptions([]);
+                });
+        } else {
+            void Promise.resolve().then(() => {
+                if (!cancelled) setEncashmentOptions([]);
+            });
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, [record, open, period, runStatus, runId]);
 
     if (!record) return null;
 
@@ -111,12 +137,23 @@ export default function EmployeePayrollDetailDrawer({
     // Attendance summary
     const att = record.attendance_summary || record.attendanceSummary || {};
     const calendarDays = Number(att.total_calendar_days ?? att.calendar_days ?? 30);
+    const workingDays = Number(att.working_days ?? 0);
+    const weeklyOffs = Number(att.weekly_offs ?? 0);
+    const holidaysCount = Number(att.holidays ?? 0);
     const payableDays = Number(att.payable_days ?? calendarDays);
     const presentDays = Number(att.present_days ?? 0);
     const paidLeaves = Number(att.approved_paid_leave_days ?? att.paid_leaves ?? 0);
-    const unpaidDays = Number(att.unpaid_leave_days ?? att.total_unpaid_days ?? att.unpaid_days ?? 0);
-    const lwpBasis = att.lwp_calculation_basis || "CALENDAR_DAYS";
-    const lwpComponent = att.lwp_deduction_component || "GROSS";
+    const approvedUnpaidLeaves = Number(att.unpaid_leave_days ?? 0);
+    const unexcusedAbsentDays = Number(att.unexcused_absent_days ?? 0);
+    const sandwichedDays = Number(att.sandwiched_days ?? 0);
+    const unpaidDays = Number(
+        att.total_unpaid_days ??
+        record.lwp_days ??
+        record.lwpDays ??
+        att.unpaid_leave_days ??
+        att.unpaid_days ??
+        0
+    );
 
     // Earnings & Deductions breakdowns
     const earnings = Array.isArray(record.earnings_breakdown)
@@ -131,6 +168,17 @@ export default function EmployeePayrollDetailDrawer({
             ? record.deductionsBreakdown
             : [];
 
+    const employerContributions = Array.isArray(record.employer_contributions_breakdown)
+        ? record.employer_contributions_breakdown
+        : Array.isArray(record.employerContributionsBreakdown)
+            ? record.employerContributionsBreakdown
+            : [];
+    const componentNameByCode = new Map(
+        [...earnings, ...deductions, ...employerContributions]
+            .filter((item) => item.code && item.name)
+            .map((item) => [String(item.code).toUpperCase(), item.name])
+    );
+
     // Financial totals
     const grossSalary = Number(
         record.gross_salary ?? record.gross ?? record.gross_pay ?? 0
@@ -141,6 +189,21 @@ export default function EmployeePayrollDetailDrawer({
     const netSalary = Number(
         record.net_salary ?? record.net ?? record.net_pay ?? 0
     );
+    const totalEmployerContributions = Number(
+        record.total_employer_contributions ?? record.totalEmployerContributions ?? 0
+    );
+    const ctcAmount = Number(
+        record.ctc ?? (grossSalary + totalEmployerContributions)
+    );
+    const lwpDaysVal = Number(record.lwp_days ?? record.lwpDays ?? unpaidDays ?? 0);
+    const lwpDeductionVal = Number(record.lwp_deduction ?? record.lwpDeduction ?? 0);
+    const encashmentDaysVal = Number(record.leave_encashment_days ?? record.leaveEncashmentDays ?? 0);
+    const encashmentAmountVal = Number(record.leave_encashment_amount ?? record.leaveEncashmentAmount ?? 0);
+    const overrideAuditTrail = Array.isArray(record.override_audit_trail)
+        ? record.override_audit_trail
+        : Array.isArray(record.overrideAuditTrail)
+            ? record.overrideAuditTrail
+            : [];
 
     // Exceptions & issues
     const exceptions = Array.isArray(record.exceptions)
@@ -197,6 +260,86 @@ export default function EmployeePayrollDetailDrawer({
         }
     };
 
+    // Handle Component Override
+    const handleSaveComponentOverride = async (e) => {
+        if (e) e.preventDefault();
+        if (!overrideTarget || !runId || !recordId) return;
+        const amt = Number(overrideAmount);
+        if (!Number.isFinite(amt) || amt < 0) {
+            notify("error", "Overridden amount must be a valid non-negative number.");
+            return;
+        }
+        if (!overrideReason.trim()) {
+            notify("error", "Please enter a reason for the component override.");
+            return;
+        }
+        setOverrideSaving(true);
+        try {
+            const response = await overridePayrollRecordComponent(runId, recordId, {
+                component_code: overrideTarget.code,
+                overridden_amount: amt,
+                reason: overrideReason.trim(),
+            });
+            notify("success", `${overrideTarget.name} overridden cleanly. Dependent components updated.`);
+            setOverrideTarget(null);
+            setOverrideAmount("");
+            setOverrideReason("");
+            if (onRecordUpdated) {
+                onRecordUpdated(response?.record || response, response?.payroll_run || null);
+            }
+        } catch (error) {
+            notify("error", error?.response?.data?.error || "Failed to override component.");
+        } finally {
+            setOverrideSaving(false);
+        }
+    };
+
+    const handleRestoreComponent = async (item) => {
+        if (!runId || !recordId) return;
+        setOverrideSaving(true);
+        try {
+            const response = await restorePayrollRecordComponent(runId, recordId, {
+                component_code: item.code,
+                reason: "Restored to automatic calculation",
+            });
+            notify("success", `${item.name} restored to automatic calculation.`);
+            if (onRecordUpdated) {
+                onRecordUpdated(response?.record || response, response?.payroll_run || null);
+            }
+        } catch (error) {
+            notify("error", error?.response?.data?.error || "Failed to restore automatic calculation.");
+        } finally {
+            setOverrideSaving(false);
+        }
+    };
+
+    const handleApplyEncashment = async (daysOverride = null) => {
+        if (!runId || !recordId || !encPolicyId) {
+            notify("error", "Select a leave policy to apply encashment.");
+            return;
+        }
+        const targetDays = daysOverride !== null ? daysOverride : Number(encDays);
+        if (!Number.isFinite(targetDays) || targetDays < 0) {
+            notify("error", "Enter a valid non-negative number of leave days to encash.");
+            return;
+        }
+        setEncSaving(true);
+        try {
+            const response = await setPayrollRecordEncashment(runId, recordId, {
+                leave_policy_id: Number(encPolicyId),
+                days_encashed: targetDays,
+            });
+            notify("success", targetDays === 0 ? "Leave encashment removed from draft." : "Paid leave encashment updated.");
+            if (onRecordUpdated) {
+                onRecordUpdated(response?.record || response, response?.payroll_run || null);
+            }
+        } catch (error) {
+            notify("error", error?.response?.data?.error || "Failed to update leave encashment.");
+        } finally {
+            setEncSaving(false);
+        }
+    };
+
     // Handle Recalculate
     const handleRecalculate = async () => {
         if (!runId) {
@@ -229,8 +372,8 @@ export default function EmployeePayrollDetailDrawer({
         <Drawer
             open={open}
             onClose={onClose}
-            title="Employee Payroll Calculation Details"
-            description={`Component-wise salary breakdown & adjustments for ${employeeName}`}
+            title="Payroll details"
+            description={`Salary and leave breakdown for ${employeeName}`}
             width="680px"
             className="emp-payroll-drawer"
         >
@@ -296,13 +439,27 @@ export default function EmployeePayrollDetailDrawer({
                             <strong className="emp-payroll-kpi-val highlight">{money(netSalary)}</strong>
                         </div>
                     </div>
+                    <div className="emp-payroll-kpi-card">
+                        <span className="emp-payroll-kpi-icon"><Building2 size={16} /></span>
+                        <div>
+                            <span className="emp-payroll-kpi-label">Employer Contrib.</span>
+                            <strong className="emp-payroll-kpi-val">{money(totalEmployerContributions)}</strong>
+                        </div>
+                    </div>
+                    <div className="emp-payroll-kpi-card">
+                        <span className="emp-payroll-kpi-icon"><CheckCircle2 size={16} /></span>
+                        <div>
+                            <span className="emp-payroll-kpi-label">Total CTC</span>
+                            <strong className="emp-payroll-kpi-val">{money(ctcAmount)}</strong>
+                        </div>
+                    </div>
                 </div>
 
                 {/* 4. ATTENDANCE & PAID DAYS SUMMARY */}
                 <div className="emp-payroll-card">
                     <div className="emp-payroll-card-header">
                         <CalendarDays size={16} />
-                        <h4>Attendance & Working Days Analysis</h4>
+                            <h4>Attendance and leave</h4>
                     </div>
                     <div className="emp-payroll-attendance-grid">
                         <div className="emp-payroll-att-item">
@@ -322,19 +479,107 @@ export default function EmployeePayrollDetailDrawer({
                             <strong>{paidLeaves}</strong>
                         </div>
                         <div className="emp-payroll-att-item">
-                            <span>Unpaid (LWP)</span>
+                            <span>Unpaid / LWP</span>
                             <strong className={unpaidDays > 0 ? "att-warning" : ""}>{unpaidDays}</strong>
                         </div>
                     </div>
-                    {unpaidDays > 0 && (
+                    {(workingDays > 0 || weeklyOffs > 0 || holidaysCount > 0) && (
+                        <div className="emp-payroll-lwp-note" style={{ marginTop: "0.5rem" }}>
+                            <CalendarDays size={13} />
+                            <span>
+                                Working days: <strong>{workingDays}</strong> · Weekly offs: <strong>{weeklyOffs}</strong> · Holidays: <strong>{holidaysCount}</strong>
+                                {unpaidDays > 0 && (
+                                    <>
+                                        {" · "}Unpaid breakdown: {approvedUnpaidLeaves} leave, {unexcusedAbsentDays} absent
+                                        {sandwichedDays > 0 ? `, ${sandwichedDays} sandwich` : ""}
+                                    </>
+                                )}
+                            </span>
+                        </div>
+                    )}
+                    {(unpaidDays > 0 || lwpDeductionVal > 0) && (
                         <div className="emp-payroll-lwp-note">
                             <Info size={13} />
                             <span>
-                                LWP calculated based on <strong>{lwpBasis.replace(/_/g, " ")}</strong> against <strong>{lwpComponent.replace(/_/g, " ")}</strong> salary.
+                                LWP deduction: <strong>{lwpDaysVal} day(s) ({money(lwpDeductionVal)})</strong>
+                                {" · "}Payable Gross after LWP: <strong>{money(Math.max(0, grossSalary - lwpDeductionVal))}</strong>
+                                {" · "}Net Take-Home: <strong>{money(netSalary)}</strong>.
+                            </span>
+                        </div>
+                    )}
+                    {encashmentAmountVal > 0 && (
+                        <div className="emp-payroll-lwp-note" style={{ marginTop: "0.4rem" }}>
+                            <CheckCircle2 size={13} />
+                            <span>
+                                Unused paid leave: <strong>{encashmentDaysVal} day(s)</strong>. Leave encashment amount: <strong>{money(encashmentAmountVal)}</strong>.
                             </span>
                         </div>
                     )}
                 </div>
+
+                {canEdit && encashmentOptions.length > 0 && (
+                    <div className="emp-payroll-card">
+                        <div className="emp-payroll-card-header">
+                            <CalendarDays size={16} />
+                            <h4>Unused paid leave</h4>
+                        </div>
+                        <div className="emp-payroll-adj-fields" style={{ alignItems: "end" }}>
+                            <div className="emp-payroll-field-group">
+                                <label htmlFor="enc-policy">Paid Leave Policy</label>
+                                <select
+                                    id="enc-policy"
+                                    value={encPolicyId}
+                                    onChange={(e) => setEncPolicyId(e.target.value)}
+                                    disabled={encSaving}
+                                >
+                                    {encashmentOptions.map((opt) => (
+                                        <option key={opt.leave_policy_id} value={opt.leave_policy_id}>
+                                            {opt.leave_policy_name}{" "}
+                                            {opt.already_processed_or_blocked
+                                                ? `(${opt.already_processed_or_blocked})`
+                                                : `(Eligible: ${opt.eligible_days} unused days · ${money(opt.daily_rate)}/day)`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="emp-payroll-field-group">
+                                <label htmlFor="enc-days">Days to encash</label>
+                                <input
+                                    id="enc-days"
+                                    type="number"
+                                    min="0"
+                                    step="0.5"
+                                    value={encDays}
+                                    onChange={(e) => setEncDays(e.target.value)}
+                                    placeholder="e.g. 2"
+                                    disabled={encSaving}
+                                />
+                            </div>
+                        </div>
+                        <div className="emp-payroll-adj-actions" style={{ marginTop: "0.5rem" }}>
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleApplyEncashment()}
+                                loading={encSaving}
+                            >
+                                Apply Leave Encashment
+                            </Button>
+                            {encashmentDaysVal > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => handleApplyEncashment(0)}
+                                    disabled={encSaving}
+                                >
+                                    Clear Encashment
+                                </Button>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* 5. SALARY STRUCTURE & BANKING SNAPSHOT */}
                 <div className="emp-payroll-card">
@@ -380,32 +625,57 @@ export default function EmployeePayrollDetailDrawer({
                         <table className="emp-payroll-breakdown-table">
                             <thead>
                                 <tr>
-                                    <th>Component</th>
-                                    <th>Code</th>
-                                    <th>Calculation Method</th>
+                                    <th>Earning</th>
                                     <th className="text-right">Amount (₹)</th>
+                                    {canEdit && <th className="text-right">Adjustment</th>}
                                 </tr>
                             </thead>
                             <tbody>
                                 {earnings.map((item, idx) => (
                                     <tr key={item.component_id || item.code || idx}>
                                         <td>
-                                            <span className="component-name">{item.name || "Earning"}</span>
-                                        </td>
-                                        <td>
-                                            <span className="component-code">{item.code || "—"}</span>
-                                        </td>
-                                        <td>
-                                            <span className="component-method">{formatMethod(item.calculation_method)}</span>
+                                            <span className="component-name">
+                                                {item.name || "Earning"}
+                                                {item.is_overridden && " · Manually adjusted"}
+                                            </span>
                                         </td>
                                         <td className="text-right font-medium">
                                             {money(item.amount)}
                                         </td>
+                                        {canEdit && (
+                                            <td className="text-right">
+                                                {item.component_id && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="process-payroll-view-btn"
+                                                            onClick={() => {
+                                                                setOverrideTarget({ code: item.code, name: item.name, amount: item.amount });
+                                                                setOverrideAmount(String(item.amount));
+                                                                setOverrideReason("");
+                                                            }}
+                                                        >
+                                                            Override amount
+                                                        </button>
+                                                        {item.is_overridden && (
+                                                            <button
+                                                                type="button"
+                                                                className="process-payroll-view-btn"
+                                                                style={{ marginLeft: "4px" }}
+                                                                onClick={() => handleRestoreComponent(item)}
+                                                            >
+                                                                Restore automatic calculation
+                                                            </button>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                                 {earnings.length === 0 && (
                                     <tr>
-                                        <td colSpan={4} className="text-center text-muted">
+                                        <td colSpan={canEdit ? 3 : 2} className="text-center text-muted">
                                             No earnings components defined.
                                         </td>
                                     </tr>
@@ -413,7 +683,7 @@ export default function EmployeePayrollDetailDrawer({
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colSpan={3}><strong>Gross Total Earnings</strong></td>
+                                    <td colSpan={canEdit ? 2 : 1}><strong>Gross earnings</strong></td>
                                     <td className="text-right font-bold text-success">{money(grossSalary)}</td>
                                 </tr>
                             </tfoot>
@@ -431,9 +701,7 @@ export default function EmployeePayrollDetailDrawer({
                         <table className="emp-payroll-breakdown-table">
                             <thead>
                                 <tr>
-                                    <th>Component</th>
-                                    <th>Code</th>
-                                    <th>Calculation Method</th>
+                                    <th>Employee deduction</th>
                                     <th className="text-right">Amount (₹)</th>
                                 </tr>
                             </thead>
@@ -443,12 +711,6 @@ export default function EmployeePayrollDetailDrawer({
                                         <td>
                                             <span className="component-name">{item.name || "Deduction"}</span>
                                         </td>
-                                        <td>
-                                            <span className="component-code">{item.code || "—"}</span>
-                                        </td>
-                                        <td>
-                                            <span className="component-method">{formatMethod(item.calculation_method)}</span>
-                                        </td>
                                         <td className="text-right font-medium text-danger">
                                             {money(item.amount)}
                                         </td>
@@ -456,7 +718,7 @@ export default function EmployeePayrollDetailDrawer({
                                 ))}
                                 {deductions.length === 0 && (
                                     <tr>
-                                        <td colSpan={4} className="text-center text-muted">
+                                        <td colSpan={2} className="text-center text-muted">
                                             No deductions applied.
                                         </td>
                                     </tr>
@@ -464,13 +726,110 @@ export default function EmployeePayrollDetailDrawer({
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colSpan={3}><strong>Total Deductions</strong></td>
+                                    <td><strong>Total deductions</strong></td>
                                     <td className="text-right font-bold text-danger">{money(totalDeductions)}</td>
                                 </tr>
                             </tfoot>
                         </table>
                     </div>
                 </div>
+
+                {/* 8. EMPLOYER CONTRIBUTIONS (ADDED ON TOP OF GROSS) */}
+                {(employerContributions.length > 0 || totalEmployerContributions > 0) && (
+                    <div className="emp-payroll-card">
+                        <div className="emp-payroll-card-header">
+                            <Building2 size={16} />
+                            <h4>Employer Contributions (Added on Top of Gross)</h4>
+                        </div>
+                        <div className="emp-payroll-table-wrap">
+                            <table className="emp-payroll-breakdown-table">
+                                <thead>
+                                    <tr>
+                                        <th>Employer contribution</th>
+                                        <th className="text-right">Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {employerContributions.map((item, idx) => (
+                                        <tr key={item.component_id || item.code || idx}>
+                                            <td>{item.name || "Employer Contribution"}</td>
+                                            <td className="text-right font-medium">{money(item.amount)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <td><strong>Total employer contributions</strong></td>
+                                        <td className="text-right font-bold">{money(totalEmployerContributions)}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                )}
+
+                {/* Inline Component Override Modal/Box */}
+                {overrideTarget && canEdit && (
+                    <form onSubmit={handleSaveComponentOverride} className="emp-payroll-card" style={{ borderColor: "#0ba37f" }}>
+                        <div className="emp-payroll-card-header">
+                            <h4>Override amount: {overrideTarget.name}</h4>
+                        </div>
+                        <p className="emp-payroll-adj-help">Calculated amount: <strong>{money(overrideTarget.amount)}</strong></p>
+                        <div className="emp-payroll-adj-fields">
+                            <div className="emp-payroll-field-group">
+                                <label htmlFor="override-amt">Replacement amount (₹)</label>
+                                <input
+                                    id="override-amt"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={overrideAmount}
+                                    onChange={(e) => setOverrideAmount(e.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="emp-payroll-field-group">
+                                <label htmlFor="override-reason">Reason for adjustment *</label>
+                                <input
+                                    id="override-reason"
+                                    type="text"
+                                    value={overrideReason}
+                                    onChange={(e) => setOverrideReason(e.target.value)}
+                                    placeholder="State reason..."
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div className="emp-payroll-adj-actions" style={{ marginTop: "0.75rem" }}>
+                            <Button type="submit" variant="primary" size="sm" loading={overrideSaving}>
+                                Save override
+                            </Button>
+                            <Button type="button" variant="secondary" size="sm" onClick={() => setOverrideTarget(null)}>
+                                Cancel
+                            </Button>
+                        </div>
+                    </form>
+                )}
+
+                {overrideAuditTrail.length > 0 && (
+                    <div className="emp-payroll-card">
+                        <div className="emp-payroll-card-header">
+                            <Info size={16} />
+                            <h4>Manual adjustment history ({overrideAuditTrail.length})</h4>
+                        </div>
+                        <ul className="emp-payroll-exceptions-list">
+                            {overrideAuditTrail.map((entry, idx) => (
+                                <li key={idx}>
+                                    <strong>{entry.action === "OVERRIDE" ? "Adjusted" : "Restored"}</strong> {componentNameByCode.get(String(entry.component_code || "").toUpperCase()) || "Salary component"}:{" "}
+                                    {entry.action === "OVERRIDE"
+                                        ? `${money(entry.previous_calculated_amount)} → ${money(entry.overridden_amount)}`
+                                        : `Cleared override (${money(entry.previous_overridden_amount)})`}{" "}
+                                    — "{entry.reason}" (by {entry.user_name || "Accountant"})
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
 
                 {/* 8. GROSS-TO-NET EXACT FORMULA DISPLAY */}
                 <div className="emp-payroll-formula-banner">

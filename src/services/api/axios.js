@@ -90,12 +90,13 @@ api.interceptors.request.use(
 
       // Attach X-Company-ID if present in active user session to ensure tenant scoping,
       // but strictly omit for global platform super-admin endpoints.
+      let compId = "";
       if (!isSuperAdminEndpoint) {
         try {
           const storedUser = localStorage.getItem("user");
           if (storedUser) {
             const parsed = JSON.parse(storedUser);
-            const compId = parsed.company_id || parsed.companyId || parsed.company?.id;
+            compId = parsed.company_id || parsed.companyId || parsed.company?.id || "";
             if (compId) {
               config.headers["X-Company-ID"] = String(compId);
             }
@@ -106,8 +107,20 @@ api.interceptors.request.use(
       } else if (config.headers) {
         delete config.headers["X-Company-ID"];
       }
+
+      if (!isSuperAdminEndpoint) {
+        const nextIdentity = `${accessToken.slice(-24)}|${compId}`;
+        if (lastAuthIdentity && lastAuthIdentity !== nextIdentity) {
+          clearApiCache();
+        }
+        lastAuthIdentity = nextIdentity;
+      }
     } else if (!accessToken) {
       delete config.headers.Authorization;
+      if (!isSuperAdminEndpoint && lastAuthIdentity) {
+        clearApiCache();
+        lastAuthIdentity = "";
+      }
     }
 
     return config;
@@ -284,6 +297,7 @@ api.interceptors.response.use(
 
 const apiCache = new Map();
 const inFlightRequests = new Map();
+let lastAuthIdentity = "";
 
 // Restore fresh cache from sessionStorage
 try {
@@ -297,7 +311,7 @@ try {
       }
     }
   }
-} catch (e) {
+} catch {
   // Ignore sessionStorage parse errors
 }
 
@@ -316,7 +330,7 @@ const persistCache = () => {
         }
       }
       sessionStorage.setItem("ignite_api_cache", JSON.stringify(obj));
-    } catch (e) {
+    } catch {
       // Ignore quota errors
     }
   }, 400);
@@ -329,7 +343,9 @@ export const clearApiCache = () => {
     if (typeof sessionStorage !== "undefined") {
       sessionStorage.removeItem("ignite_api_cache");
     }
-  } catch (e) { }
+  } catch {
+    // Ignore storage or clone errors
+  }
 };
 
 // Patterns that MUST NOT be cached
@@ -376,14 +392,39 @@ export const hasCachedApiData = (url, params) => {
   return Date.now() - entry.timestamp <= 180000;
 };
 
+const PAYROLL_RELATED_RESOURCES = new Set([
+  "account",
+  "employee",
+  "employees",
+  "attendance",
+  "leave",
+  "leaves",
+  "leave-applications",
+  "leave-policies",
+  "holiday",
+  "holidays",
+  "work-schedule",
+  "work_schedule",
+  "company",
+  "roles",
+]);
+
 const invalidateCacheOnMutation = (url) => {
   if (!url) return;
   const clean = url.replace(/^\/?api\//, "").replace(/^\/+/, "");
   const resource = clean.split("/")[0];
   if (!resource) return;
 
+  const clearPayrollKeys = PAYROLL_RELATED_RESOURCES.has(resource);
   for (const k of apiCache.keys()) {
-    if (k.includes(resource)) {
+    if (
+      k.includes(resource) ||
+      (clearPayrollKeys &&
+        (k.includes("/account/") ||
+          k.includes("payroll") ||
+          k.includes("salary-") ||
+          k.includes("payslip")))
+    ) {
       apiCache.delete(k);
     }
   }
@@ -396,7 +437,9 @@ const cloneData = (data) => {
     if (typeof structuredClone === "function") {
       return structuredClone(data);
     }
-  } catch (e) { }
+  } catch {
+    // Ignore storage or clone errors
+  }
   return JSON.parse(JSON.stringify(data));
 };
 

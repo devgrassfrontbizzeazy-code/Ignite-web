@@ -200,47 +200,6 @@ function StructureStat({ icon: Icon, label, value, description, onClick }) {
     </button>
   );
 }
-function ConfigurationItem({
-  icon: Icon,
-  label,
-  description,
-  status,
-  action,
-  onClick,
-}) {
-  return (
-    <button
-      type="button"
-      className="organization-overview__configuration-item"
-      onClick={onClick}
-    >
-      <div className="organization-overview__configuration-icon">
-        <Icon size={19} strokeWidth={1.8} />
-      </div>
-
-      <div className="organization-overview__configuration-content">
-        <div className="organization-overview__configuration-title">
-          <strong>{label}</strong>
-
-          <span
-            className={`organization-overview__configuration-status ${
-              status === "Configured" ? "is-configured" : "is-pending"
-            }`}
-          >
-            {status}
-          </span>
-        </div>
-
-        <span>{description}</span>
-      </div>
-
-      <ArrowRight
-        className="organization-overview__configuration-arrow"
-        size={18}
-      />
-    </button>
-  );
-}
 function SetupRow({ complete, label, description, action, onAction }) {
   return (
     <div className="organization-overview__setup-row">
@@ -281,16 +240,7 @@ function SetupRow({ complete, label, description, action, onAction }) {
 
 export default function OrganizationOverview() {
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!canViewOrganization()) {
-      navigate("/dashboard", { replace: true });
-    }
-  }, [navigate]);
-
-  if (!canViewOrganization()) {
-    return null;
-  }
+  const hasOrgAccess = canViewOrganization();
 
   const [company, setCompany] = useState(null);
   const [departments, setDepartments] = useState([]);
@@ -326,6 +276,7 @@ export default function OrganizationOverview() {
       setPayrollLoading(true);
       setPayrollError("");
 
+      const requestConfig = isRefresh ? { skipCache: true } : {};
       const [
         companyResponse,
         departmentResponse,
@@ -348,8 +299,8 @@ export default function OrganizationOverview() {
         leavePolicyApi.getPolicies(),
         holidayAPI.getHolidays(),
         getFieldSalesStatus(),
-        getPayrollSettings(),
-        getPayrollOverview(),
+        getPayrollSettings(requestConfig),
+        getPayrollOverview(requestConfig),
       ]);
 
       if (companyResponse.status === "fulfilled") {
@@ -439,14 +390,19 @@ export default function OrganizationOverview() {
   };
 
   useEffect(() => {
-    loadOverview();
-  }, []);
+    if (!hasOrgAccess) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    void Promise.resolve().then(() => loadOverview());
+  }, [hasOrgAccess, navigate]);
 
   useEffect(() => {
+    if (!hasOrgAccess) return undefined;
     const handlePayrollSettingsUpdate = (event) => {
       const nextSettings = event.detail ?? null;
       setPayrollSettings(nextSettings);
-      getPayrollOverview()
+      getPayrollOverview({ skipCache: true })
         .then((res) => {
           setPayrollOverview(res?.data || res);
           setPayrollError("");
@@ -466,7 +422,11 @@ export default function OrganizationOverview() {
         handlePayrollSettingsUpdate,
       );
     };
-  }, []);
+  }, [hasOrgAccess]);
+
+  if (!hasOrgAccess) {
+    return null;
+  }
 
   const handleRefresh = () => {
     loadOverview(true);
