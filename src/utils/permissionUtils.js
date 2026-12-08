@@ -780,9 +780,8 @@ export const canViewPayroll = (user = null) => {
   return hasAnyPermission([
     "view_payroll",
     "payroll.view",
-    "payroll.manage",
+    "payroll.view_all",
     "account.payroll.view",
-    "account.payroll.manage",
   ], user);
 };
 
@@ -790,9 +789,8 @@ export const canCreatePayroll = (user = null) => {
   return hasAnyPermission([
     "add_payroll",
     "payroll.create",
-    "payroll.manage",
+    "payroll.create_all",
     "account.payroll.create",
-    "account.payroll.manage",
   ], user);
 };
 
@@ -801,10 +799,8 @@ export const canUpdatePayroll = (user = null) => {
     "change_payroll",
     "payroll.update",
     "payroll.edit",
-    "payroll.manage",
     "account.payroll.update",
     "account.payroll.edit",
-    "account.payroll.manage",
   ], user);
 };
 
@@ -812,9 +808,23 @@ export const canApprovePayroll = (user = null) => {
   return hasAnyPermission([
     "approve_payroll",
     "payroll.approve",
-    "payroll.manage",
     "account.payroll.approve",
-    "account.payroll.manage",
+  ], user);
+};
+
+export const canFinalizePayroll = (user = null) => {
+  return hasAnyPermission([
+    "finalize_payroll",
+    "payroll.finalize",
+    "account.payroll.finalize",
+  ], user);
+};
+
+export const canCancelPayroll = (user = null) => {
+  return hasAnyPermission([
+    "cancel_payroll",
+    "payroll.cancel",
+    "account.payroll.cancel",
   ], user);
 };
 
@@ -822,9 +832,7 @@ export const canDeletePayroll = (user = null) => {
   return hasAnyPermission([
     "delete_payroll",
     "payroll.delete",
-    "payroll.manage",
     "account.payroll.delete",
-    "account.payroll.manage",
   ], user);
 };
 
@@ -832,9 +840,7 @@ export const canExportPayroll = (user = null) => {
   return hasAnyPermission([
     "export_payroll",
     "payroll.export",
-    "payroll.manage",
     "account.payroll.export",
-    "account.payroll.manage",
   ], user);
 };
 

@@ -123,14 +123,6 @@ const flattenPayslip = (record) => {
     return { ...nested, ...record };
 };
 
-const getEmployeeCode = (record) =>
-    firstValue(
-        record?.employee_code,
-        record?.employeeCode,
-        typeof record?.employee_id === "string" ? record.employee_id : undefined,
-        typeof record?.employeeId === "string" ? record.employeeId : undefined
-    );
-
 const getComponentLabel = (component) =>
     firstValue(
         component.component_name,
@@ -316,7 +308,7 @@ const MyPayslips = () => {
         setError("");
 
         try {
-            const response = await getMyPayslips();
+            const response = await getMyPayslips({}, isRefresh ? { skipCache: true } : {});
             const records = unwrapList(response);
 
             setPayslips(
@@ -337,7 +329,7 @@ const MyPayslips = () => {
     };
 
     useEffect(() => {
-        loadPayslips();
+        void Promise.resolve().then(() => loadPayslips());
     }, []);
 
     const availablePeriods = useMemo(
@@ -466,7 +458,7 @@ const MyPayslips = () => {
         ["Working Days", ["working_days", "total_working_days", "workingDays"]],
         ["Days Present", ["present_days", "days_present", "days_worked"]],
         ["Paid Leaves", ["approved_paid_leave_days", "paid_leave_days", "paid_leaves"]],
-        ["Unpaid Leave / LWOP", ["unpaid_leave_days", "total_unpaid_days", "unpaid_days", "lwop_days", "lop_days"]],
+        ["Unpaid Leave / LWOP", ["total_unpaid_days", "lwp_days", "lwop_days", "unpaid_leave_days", "unpaid_days", "lop_days"]],
         ["Payable Days", ["payable_days", "paid_days", "days_paid"]],
     ].map(([label, keys]) => [
         label,
@@ -723,6 +715,7 @@ const MyPayslips = () => {
                                     const status =
                                         slip.payslip_status ??
                                         slip.payroll_status ??
+                                        slip.payrollStatus ??
                                         slip.status ??
                                         "Released";
                                     const statusKey = normalizeStatusKey(status);
@@ -1080,6 +1073,32 @@ const MyPayslips = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {((toNumber(selectedPayslip.total_employer_contributions ?? selectedPayslip.totalEmployerContributions) ?? 0) > 0 ||
+                            (Array.isArray(selectedPayslip.employer_contributions_breakdown) && selectedPayslip.employer_contributions_breakdown.length > 0)) && (
+                            <section className="my-payslips-breakdown-col" style={{ marginTop: "1rem" }}>
+                                <h3 className="my-payslips-breakdown-title">
+                                    Employer Contributions &amp; CTC
+                                </h3>
+                                <div className="my-payslips-breakdown-list">
+                                    {(selectedPayslip.employer_contributions_breakdown || []).map((item, idx) => (
+                                        <div className="my-payslips-breakdown-item" key={item.code || idx}>
+                                            <span>{item.name || item.code}</span>
+                                            <strong>{formatCurrency(item.amount, currency)}</strong>
+                                        </div>
+                                    ))}
+                                    <div className="my-payslips-breakdown-total">
+                                        <span>Total CTC (Gross + Employer Contributions)</span>
+                                        <strong>
+                                            {formatCurrency(
+                                                selectedPayslip.ctc ?? (getGross(selectedPayslip) + (toNumber(selectedPayslip.total_employer_contributions ?? selectedPayslip.totalEmployerContributions) ?? 0)),
+                                                currency
+                                            )}
+                                        </strong>
+                                    </div>
+                                </div>
+                            </section>
+                        )}
                     </div>
                 )}
             </Modal>

@@ -19,6 +19,10 @@ import Button from "../../../components/common/Button/Button";
 import PayrollWorkflowNav from "../../../components/account/PayrollWorkflowNav";
 import { useNotification } from "../../../context/NotificationContext";
 import {
+    canCreatePayroll,
+    canUpdatePayroll,
+} from "../../../utils/permissionUtils";
+import {
     getPayrollSettings,
     createPayrollSettings,
     patchPayrollSettings,
@@ -41,6 +45,10 @@ const DEFAULT_SETTINGS = {
     sandwichRuleEnabled: false,
     minHoursFullDay: "8.0",
     minHoursHalfDay: "4.0",
+    leaveEncashmentEnabled: false,
+    encashmentSalaryComponent: "BASIC_ONLY",
+    encashmentCalculationBasis: "FIXED_30",
+    maxEncashmentDaysPerYear: "",
 };
 
 const normalizeFinancialYear = (fy) => {
@@ -81,49 +89,90 @@ const mapTypeFromBackend = (type) => {
 };
 
 const mapMethodToBackend = (method) => {
-    switch (method) {
-        case "fixed":
-            return "FIXED";
-        case "percentage":
-            return "PERCENTAGE";
-        case "per_day":
-            return "PER_DAY";
-        case "slab_based":
-            return "SLAB";
-        case "manual":
-            return "MANUAL";
-        default:
-            return "FIXED";
+    const norm = String(method || "").trim().toUpperCase();
+    if (["PERCENTAGE", "SLAB", "PER_DAY", "MANUAL", "FIXED"].includes(norm)) {
+        return norm;
     }
+    return "FIXED";
 };
 
 const mapMethodFromBackend = (method) => {
-    const norm = String(method || "").toUpperCase();
-    if (norm === "FIXED") return "fixed";
+    const norm = String(method || "").trim().toUpperCase();
     if (norm === "PERCENTAGE") return "percentage";
+    if (norm === "SLAB") return "slab";
     if (norm === "PER_DAY") return "per_day";
-    if (norm === "SLAB") return "slab_based";
     if (norm === "MANUAL") return "manual";
     return "fixed";
 };
 
+const isAdvancedComponentConfig = (rawMethod, config = {}) => {
+    const methodNorm = String(rawMethod || "FIXED").toUpperCase();
+    if (!["FIXED", "PERCENTAGE"].includes(methodNorm)) {
+        return true;
+    }
+    const bases = Array.isArray(config?.base_components)
+        ? config.base_components.map((b) => String(b || "").toUpperCase()).filter(Boolean)
+        : [];
+    if (methodNorm === "PERCENTAGE") {
+        if (bases.length > 1) return true;
+        if (bases.length === 1 && !["BASIC", "GROSS"].includes(bases[0])) return true;
+        const legacyBasis = String(config?.salaryBasis || config?.base_component || "").toUpperCase();
+        if (legacyBasis && !["BASIC", "GROSS"].includes(legacyBasis)) return true;
+    }
+    const allowedBasicKeys = new Set(["base_components", "salaryBasis", "base_component", "percentage", "is_balancing"]);
+    return Object.keys(config || {}).some((k) => !allowedBasicKeys.has(k));
+};
+
+const formatAdvancedSummary = (component) => {
+    const method = String(component.rawCalculationMethod || "FIXED").toUpperCase();
+    const cfg = component.calculationConfig || {};
+    if (method === "SLAB") {
+        const slabs = Array.isArray(cfg.slabs) ? cfg.slabs.length : 0;
+        const base = String(cfg.base_component || "GROSS").toUpperCase();
+        return `Slab calculation on ${base}${slabs ? ` (${slabs} tier${slabs === 1 ? "" : "s"})` : ""}`;
+    }
+    if (method === "PER_DAY") {
+        return cfg.custom_rate != null ? `Per-Day rate (${cfg.custom_rate}/day)` : "Per-Day prorated calculation";
+    }
+    if (method === "MANUAL") {
+        return "Manual payroll entry";
+    }
+    if (method === "PERCENTAGE") {
+        const bases = Array.isArray(cfg.base_components) && cfg.base_components.length > 0
+            ? cfg.base_components.join(" + ")
+            : (component.calculationBasis || "BASIC");
+        return `Custom percentage basis (${bases})`;
+    }
+    return "Advanced backend configuration";
+};
+
 const normalizeComponent = (item) => {
     const config = item.calculation_config || {};
-    const legacyBasis = String(config.salaryBasis || item.calculationBasis || "BASIC").toUpperCase();
+    const type = mapTypeFromBackend(item.component_type || item.type);
+    const rawCalculationMethod = String(item.calculation_method || item.calculationMethod || "FIXED").toUpperCase();
+    const legacyBasis = String(config.salaryBasis || config.base_component || item.calculationBasis || "BASIC").toUpperCase();
     const configuredBases = Array.isArray(config.base_components) ? config.base_components : [];
-    const legacyToBackendBasis = legacyBasis === "GROSS" ? "GROSS" : legacyBasis === "CTC" ? "BASIC" : legacyBasis;
+    const rawBasis = String(configuredBases[0] || legacyBasis || "BASIC").toUpperCase();
+    const basisDisplay = configuredBases.length > 1
+        ? configuredBases.join(" + ")
+        : rawBasis;
+    const isAdvanced = isAdvancedComponentConfig(rawCalculationMethod, config);
 
     return {
         id: item.id,
         name: item.name || "",
         code: item.code || "",
-        type: mapTypeFromBackend(item.component_type || item.type),
-        calculationMethod: mapMethodFromBackend(item.calculation_method || item.calculationMethod),
-        calculationBasis: configuredBases[0] || legacyToBackendBasis || "BASIC",
+        type,
+        rawCalculationMethod,
+        calculationMethod: mapMethodFromBackend(rawCalculationMethod),
+        calculationBasis: basisDisplay,
+        baseComponents: configuredBases,
         value: item.default_value != null ? Number(item.default_value) : item.value || 0,
         calculationConfig: config,
-        includeInGross: item.include_in_gross ?? item.includeInGross ?? true,
-        includeInCtc: item.include_in_ctc ?? item.includeInCtc ?? true,
+        isAdvanced,
+        includeInGross: item.include_in_gross ?? item.includeInGross ?? (type === "earning"),
+        includeInCtc: item.include_in_ctc ?? item.includeInCtc ?? (type !== "employee_deduction"),
+        isBalancing: Boolean(item.is_balancing ?? item.isBalancing ?? config.is_balancing ?? false),
         active: item.is_active ?? item.active ?? true,
     };
 };
@@ -132,17 +181,41 @@ const EMPTY_COMPONENT_FORM = {
     name: "",
     code: "",
     type: "earning",
+    rawCalculationMethod: "FIXED",
     calculationMethod: "fixed",
-    calculationBasis: "BASIC",
+    calculationBasis: "GROSS",
     value: "0",
-    calculationConfig: {
-        base_components: ["BASIC"],
-        base_component: "GROSS",
-        slabs: [],
-    },
+    calculationConfig: {},
+    isAdvanced: false,
     includeInGross: true,
     includeInCtc: true,
+    isBalancing: false,
     active: true,
+};
+
+const normalizeSettingsFromApi = (data, fallback = DEFAULT_SETTINGS) => {
+    if (!data) return { ...fallback };
+    return {
+        payrollCycle: data.payroll_cycle || data.payrollCycle || "Monthly",
+        payrollDay: (data.payroll_day ?? data.payrollDay) != null ? String(data.payroll_day ?? data.payrollDay) : "28",
+        financialYear: normalizeFinancialYear(data.financial_year || data.financialYear),
+        currency: normalizeCurrency(data.currency),
+        lwpCalculationBasis: data.lwp_calculation_basis || data.lwpCalculationBasis || "CALENDAR_DAYS",
+        lwpDeductionComponent: data.lwp_deduction_component || data.lwpDeductionComponent || "GROSS",
+        includeUnexcusedAbsentAsLwp: (data.include_unexcused_absent_as_lwp ?? data.includeUnexcusedAbsentAsLwp) ?? true,
+        considerHalfDayAttendance: (data.consider_half_day_attendance ?? data.considerHalfDayAttendance) ?? true,
+        sandwichRuleEnabled: (data.sandwich_rule_enabled ?? data.sandwichRuleEnabled) ?? false,
+        minHoursFullDay: String((data.min_hours_full_day ?? data.minHoursFullDay) ?? "8.0"),
+        minHoursHalfDay: String((data.min_hours_half_day ?? data.minHoursHalfDay) ?? "4.0"),
+        leaveEncashmentEnabled: Boolean(data.leave_encashment_enabled ?? data.leaveEncashmentEnabled ?? false),
+        encashmentSalaryComponent: data.encashment_salary_component || data.encashmentSalaryComponent || "BASIC_ONLY",
+        encashmentCalculationBasis: data.encashment_calculation_basis || data.encashmentCalculationBasis || "FIXED_30",
+        maxEncashmentDaysPerYear: (data.max_encashment_days_per_year ?? data.maxEncashmentDaysPerYear) != null
+            ? String(data.max_encashment_days_per_year ?? data.maxEncashmentDaysPerYear)
+            : "",
+        configured: Boolean(data.configured ?? data.is_configured),
+        is_configured: Boolean(data.configured ?? data.is_configured),
+    };
 };
 
 export default function PayrollSettings() {
@@ -169,31 +242,13 @@ export default function PayrollSettings() {
     const [componentSaving, setComponentSaving] = useState(false);
 
     // Fetch payroll settings from backend
-    const loadSettings = useCallback(async () => {
+    const loadSettings = useCallback(async (forceFresh = false) => {
         setSettingsLoading(true);
         setSettingsError("");
         try {
-            const response = await getPayrollSettings();
+            const response = await getPayrollSettings(forceFresh ? { skipCache: true } : {});
             const data = response?.data ?? response;
-            if (data) {
-                setSettings({
-                    payrollCycle: data.payroll_cycle || data.payrollCycle || "Monthly",
-                    payrollDay: (data.payroll_day ?? data.payrollDay) != null ? String(data.payroll_day ?? data.payrollDay) : "28",
-                    financialYear: normalizeFinancialYear(data.financial_year || data.financialYear),
-                    currency: normalizeCurrency(data.currency),
-                    lwpCalculationBasis: data.lwp_calculation_basis || data.lwpCalculationBasis || "CALENDAR_DAYS",
-                    lwpDeductionComponent: data.lwp_deduction_component || data.lwpDeductionComponent || "GROSS",
-                    includeUnexcusedAbsentAsLwp: (data.include_unexcused_absent_as_lwp ?? data.includeUnexcusedAbsentAsLwp) ?? true,
-                    considerHalfDayAttendance: (data.consider_half_day_attendance ?? data.considerHalfDayAttendance) ?? true,
-                    sandwichRuleEnabled: (data.sandwich_rule_enabled ?? data.sandwichRuleEnabled) ?? false,
-                    minHoursFullDay: String((data.min_hours_full_day ?? data.minHoursFullDay) ?? "8.0"),
-                    minHoursHalfDay: String((data.min_hours_half_day ?? data.minHoursHalfDay) ?? "4.0"),
-                    configured: Boolean(data.configured ?? data.is_configured),
-                    is_configured: Boolean(data.configured ?? data.is_configured),
-                });
-            } else {
-                setSettings({ ...DEFAULT_SETTINGS });
-            }
+            setSettings(normalizeSettingsFromApi(data));
         } catch (error) {
             console.error("Failed to load payroll settings from API:", error);
             if (error?.response?.status === 404) {
@@ -213,11 +268,11 @@ export default function PayrollSettings() {
     }, []);
 
     // Fetch salary components from backend
-    const loadComponents = useCallback(async () => {
+    const loadComponents = useCallback(async (forceFresh = false) => {
         setComponentsLoading(true);
         setComponentsError("");
         try {
-            const response = await getSalaryComponents();
+            const response = await getSalaryComponents({}, forceFresh ? { skipCache: true } : {});
             const list = unwrapList(response);
             setComponents(list.map(normalizeComponent));
         } catch (error) {
@@ -269,157 +324,79 @@ export default function PayrollSettings() {
     };
 
     const updateComponentField = (field, value) => {
-        setComponentForm((current) => ({
-            ...current,
-            [field]: value,
-        }));
-        setComponentError("");
-    };
-
-    const updateCalculationConfig = (field, value) => {
-        setComponentForm((current) => ({
-            ...current,
-            calculationConfig: {
-                ...(current.calculationConfig || {}),
-                [field]: value,
-            },
-        }));
-        setComponentError("");
-    };
-
-    const updateSlab = (index, field, value) => {
-        setComponentForm((current) => ({
-            ...current,
-            calculationConfig: {
-                ...(current.calculationConfig || {}),
-                slabs: (current.calculationConfig?.slabs || []).map((slab, slabIndex) =>
-                    slabIndex === index ? { ...slab, [field]: value } : slab
-                ),
-            },
-        }));
-        setComponentError("");
-    };
-
-    const addSlab = () => {
-        setComponentForm((current) => ({
-            ...current,
-            calculationConfig: {
-                ...(current.calculationConfig || {}),
-                slabs: [
-                    ...(current.calculationConfig?.slabs || []),
-                    { min: "0", max: "", amount: "0" },
-                ],
-            },
-        }));
-        setComponentError("");
-    };
-
-    const removeSlab = (index) => {
-        setComponentForm((current) => ({
-            ...current,
-            calculationConfig: {
-                ...(current.calculationConfig || {}),
-                slabs: (current.calculationConfig?.slabs || []).filter((_, i) => i !== index),
-            },
-        }));
+        setComponentForm((current) => {
+            const next = { ...current, [field]: value };
+            if (field === "type" && !editingComponentId) {
+                next.includeInGross = value === "earning";
+                next.includeInCtc = value !== "employee_deduction";
+                if (value !== "earning") {
+                    next.isBalancing = false;
+                }
+            }
+            if (field === "type" && value !== "earning") {
+                next.includeInGross = false;
+                next.isBalancing = false;
+            }
+            return next;
+        });
         setComponentError("");
     };
 
     const saveComponent = async (event) => {
         event.preventDefault();
         const name = componentForm.name.trim();
-        const value = Number(componentForm.value);
 
         if (!name) {
             setComponentError("Component name is required.");
             return;
         }
 
-        if (!Number.isFinite(value) || value < 0) {
-            setComponentError("Enter a valid, non-negative amount or percentage.");
+        const duplicateName = components.some(
+            (item) =>
+                item.name.trim().toLowerCase() === name.toLowerCase() &&
+                item.id !== editingComponentId
+        );
+        if (duplicateName) {
+            setComponentError("A salary component with this name already exists.");
             return;
         }
 
-        if (componentForm.calculationMethod === "percentage" && value > 100) {
-            setComponentError("Percentage cannot exceed 100.");
-            return;
-        }
+        const existingComponent = editingComponentId != null
+            ? components.find((c) => c.id === editingComponentId)
+            : null;
+        const preservedValue = Number(existingComponent?.value ?? 0);
+        const safeValue = Number.isFinite(preservedValue) && preservedValue >= 0 ? preservedValue : 0;
+
+        const preserveAdvanced = Boolean(existingComponent?.isAdvanced);
+        const backendMethod = preserveAdvanced
+            ? existingComponent.rawCalculationMethod
+            : mapMethodToBackend(componentForm.calculationMethod);
 
         let calculationConfig = {};
-        if (componentForm.calculationMethod === "slab_based" && componentForm.type !== "employee_deduction") {
-            setComponentError("The current payroll engine supports slab-based calculations for employee deductions only.");
-            return;
-        }
-        if (componentForm.calculationMethod === "percentage") {
-            const baseCode = String(componentForm.calculationBasis || "BASIC").toUpperCase();
-            if (baseCode === "GROSS" && componentForm.type !== "employee_deduction") {
-                setComponentError("Gross earnings can only be used as the base for a deduction component.");
-                return;
-            }
+        if (preserveAdvanced) {
+            calculationConfig = existingComponent.calculationConfig || {};
+        } else if (componentForm.calculationMethod === "percentage") {
+            const baseCode = componentForm.calculationBasis === "GROSS" ? "GROSS" : "BASIC";
             calculationConfig = {
                 base_components: [baseCode],
-                // The backend reads the structure item's value first, so keep the
-                // percentage in default_value to allow employee-level overrides.
-                ...(value === 0 ? { percentage: 0 } : {}),
             };
-        } else if (componentForm.calculationMethod === "slab_based") {
-            const rawSlabs = componentForm.calculationConfig?.slabs || [];
-            if (!rawSlabs.length) {
-                setComponentError("Add at least one slab before saving this component.");
-                return;
-            }
-
-            const slabs = rawSlabs.map((slab) => ({
-                min: Number(slab.min),
-                max: slab.max === "" || slab.max === null || slab.max === undefined ? null : Number(slab.max),
-                amount: Number(slab.amount),
-            }));
-            const invalidSlab = slabs.some((slab) =>
-                !Number.isFinite(slab.min) || slab.min < 0 ||
-                (slab.max !== null && (!Number.isFinite(slab.max) || slab.max <= slab.min)) ||
-                !Number.isFinite(slab.amount) || slab.amount < 0
-            );
-            if (invalidSlab) {
-                setComponentError("Check each slab: minimum must be non-negative, maximum must exceed minimum, and amount must be non-negative.");
-                return;
-            }
-            slabs.sort((a, b) => a.min - b.min);
-            for (let index = 1; index < slabs.length; index += 1) {
-                const previous = slabs[index - 1];
-                const current = slabs[index];
-                if (previous.max === null || current.min <= previous.max) {
-                    setComponentError("Slab ranges must not overlap, and a slab without a maximum must be the final range.");
-                    return;
-                }
-            }
-            calculationConfig = {
-                base_component: "GROSS",
-                slabs,
-            };
-        } else if (componentForm.calculationMethod === "per_day") {
-            const customRate = componentForm.calculationConfig?.custom_rate;
-            if (customRate !== undefined && customRate !== "" && (!Number.isFinite(Number(customRate)) || Number(customRate) < 0)) {
-                setComponentError("Per-day rate must be a non-negative number.");
-                return;
-            }
-            calculationConfig = customRate === undefined || customRate === ""
-                ? {}
-                : { custom_rate: Number(customRate) };
         }
 
         const generatedCode = (
+            existingComponent?.code?.trim() ||
             componentForm.code?.trim() ||
-            name.toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 50)
+            name.toUpperCase().replace(/[^A-Z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 50)
         ).toUpperCase();
 
         const payload = {
             name,
             code: generatedCode,
             component_type: mapTypeToBackend(componentForm.type),
-            calculation_method: mapMethodToBackend(componentForm.calculationMethod),
-            default_value: String(value),
-            include_in_gross: componentForm.includeInGross,
-            include_in_ctc: componentForm.includeInCtc,
+            calculation_method: backendMethod,
+            default_value: String(safeValue),
+            include_in_gross: componentForm.type === "earning" ? Boolean(componentForm.includeInGross) : false,
+            include_in_ctc: Boolean(componentForm.includeInCtc),
+            is_balancing: componentForm.type === "earning" ? Boolean(componentForm.isBalancing) : false,
             is_active: componentForm.active,
             calculation_config: calculationConfig,
         };
@@ -446,7 +423,7 @@ export default function PayrollSettings() {
             notify("success", editingComponentId !== null
                 ? "Salary component updated."
                 : "Salary component created.");
-            await loadComponents();
+            await loadComponents(true);
         } catch (error) {
             console.error("Failed to save salary component:", error);
             const msg =
@@ -473,7 +450,7 @@ export default function PayrollSettings() {
         try {
             await patchSalaryComponent(componentId, { is_active: nextActive });
             notify("success", "Salary component status updated.");
-            await loadComponents();
+            await loadComponents(true);
         } catch (err) {
             console.error("Failed to toggle component status:", err);
             setComponentsError("Unable to update component status on server.");
@@ -518,6 +495,10 @@ export default function PayrollSettings() {
             sandwich_rule_enabled: Boolean(settings.sandwichRuleEnabled),
             min_hours_full_day: parseFloat(settings.minHoursFullDay) || 8.0,
             min_hours_half_day: parseFloat(settings.minHoursHalfDay) || 4.0,
+            leave_encashment_enabled: Boolean(settings.leaveEncashmentEnabled),
+            encashment_salary_component: settings.encashmentSalaryComponent || "BASIC_ONLY",
+            encashment_calculation_basis: settings.encashmentCalculationBasis || "FIXED_30",
+            max_encashment_days_per_year: settings.maxEncashmentDaysPerYear !== "" ? Number(settings.maxEncashmentDaysPerYear) : null,
         };
 
         try {
@@ -534,8 +515,7 @@ export default function PayrollSettings() {
 
             const updatedData = res?.data ?? res ?? {};
             const savedSettings = {
-                ...settings,
-                ...updatedData,
+                ...normalizeSettingsFromApi(updatedData, settings),
                 configured: true,
                 is_configured: true,
             };
@@ -557,9 +537,18 @@ export default function PayrollSettings() {
         } catch (error) {
             console.error("Failed to save payroll settings:", error);
             setSaved(false);
+            const data = error?.response?.data;
+            const fieldMsg =
+                data && typeof data === "object"
+                    ? Object.entries(data)
+                        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(" ") : v}`)
+                        .join("; ")
+                    : "";
             const msg =
-                error?.response?.data?.detail ||
-                error?.response?.data?.message ||
+                data?.detail ||
+                data?.message ||
+                data?.error ||
+                fieldMsg ||
                 "Failed to save payroll settings to backend.";
             setSettingsError(msg);
         } finally {
@@ -583,25 +572,27 @@ export default function PayrollSettings() {
                 title="Payroll Settings"
                 description="Configure payroll defaults, salary components, and payslip preferences."
                 action={
-                    <div className="payroll-settings-header-actions">
-                        <Button
-                            variant="secondary"
-                            onClick={handleReset}
-                            disabled={settingsSaving}
-                        >
-                            <RotateCcw size={16} />
-                            Reset defaults
-                        </Button>
-                        <Button
-                            type="submit"
-                            form="payroll-settings-form"
-                            loading={settingsSaving}
-                            disabled={settingsLoading || settingsSaving}
-                        >
-                            <Save size={16} />
-                            {settingsSaving ? "Saving..." : "Save settings"}
-                        </Button>
-                    </div>
+                    canUpdatePayroll() ? (
+                        <div className="payroll-settings-header-actions">
+                            <Button
+                                variant="secondary"
+                                onClick={handleReset}
+                                disabled={settingsLoading || settingsSaving}
+                            >
+                                <RotateCcw size={16} />
+                                Reset defaults
+                            </Button>
+                            <Button
+                                type="submit"
+                                form="payroll-settings-form"
+                                loading={settingsSaving}
+                                disabled={settingsLoading || settingsSaving}
+                            >
+                                <Save size={16} />
+                                {settingsSaving ? "Saving..." : "Save settings"}
+                            </Button>
+                        </div>
+                    ) : null
                 }
             />
 
@@ -729,16 +720,16 @@ export default function PayrollSettings() {
                     )}
                 </section>
 
-                <section className="payroll-settings-card lwp-settings-card">
-                    <div className="payroll-settings-card-heading">
+                <details className="payroll-settings-card lwp-settings-card payroll-settings-advanced">
+                    <summary className="payroll-settings-card-heading" style={{ cursor: "pointer", listStyle: "none" }}>
                         <div className="payroll-settings-icon">
                             <Clock size={20} />
                         </div>
-                        <div>
-                            <h2>Attendance & Leave Without Pay (LWP) Rules</h2>
-                            <p>Configure how unpaid absences, half-days, and attendance policies calculate deductions for this company.</p>
+                        <div style={{ flex: 1 }}>
+                            <h2>Attendance, LWP &amp; Leave Encashment Policy (Optional)</h2>
+                            <p>Click to expand and configure unpaid leave deductions, attendance thresholds, and leave encashment rules.</p>
                         </div>
-                    </div>
+                    </summary>
 
                     {settingsLoading ? (
                         <p style={{ padding: "1rem", color: "var(--text-muted, #64748b)" }}>
@@ -854,11 +845,77 @@ export default function PayrollSettings() {
                                             <span>If an employee is absent on both sides of a weekend or public holiday, intervening off-days are deducted as unpaid leave.</span>
                                         </div>
                                     </label>
+
+                                    <label className="lwp-toggle-label">
+                                        <input
+                                            type="checkbox"
+                                            checked={settings.leaveEncashmentEnabled}
+                                            onChange={(e) =>
+                                                updateSetting("leaveEncashmentEnabled", e.target.checked)
+                                            }
+                                        />
+                                        <div>
+                                            <strong>Enable Paid Leave Encashment in Payroll</strong>
+                                            <span>Allow accountants to opt in and encash eligible unused paid leave days during payroll processing.</span>
+                                        </div>
+                                    </label>
                                 </div>
                             </div>
+
+                            {settings.leaveEncashmentEnabled && (
+                                <>
+                                    <div className="payroll-settings-field">
+                                        <label htmlFor="encashmentSalaryComponent">Leave Encashment Daily Rate Base</label>
+                                        <select
+                                            id="encashmentSalaryComponent"
+                                            value={settings.encashmentSalaryComponent}
+                                            onChange={(e) =>
+                                                updateSetting("encashmentSalaryComponent", e.target.value)
+                                            }
+                                        >
+                                            <option value="BASIC_ONLY">Basic Salary Only</option>
+                                            <option value="GROSS">Gross Monthly Salary</option>
+                                        </select>
+                                        <small>Salary base divided by divisor to calculate per-day encashment payout.</small>
+                                    </div>
+
+                                    <div className="payroll-settings-field">
+                                        <label htmlFor="encashmentCalculationBasis">Leave Encashment Divisor Basis</label>
+                                        <select
+                                            id="encashmentCalculationBasis"
+                                            value={settings.encashmentCalculationBasis}
+                                            onChange={(e) =>
+                                                updateSetting("encashmentCalculationBasis", e.target.value)
+                                            }
+                                        >
+                                            <option value="FIXED_30">Fixed 30 Days</option>
+                                            <option value="FIXED_26">Fixed 26 Days</option>
+                                            <option value="CALENDAR_DAYS">Calendar Days in Month</option>
+                                            <option value="WORKING_DAYS">Actual Working Days</option>
+                                        </select>
+                                        <small>Daily divisor applied when calculating paid leave encashment.</small>
+                                    </div>
+
+                                    <div className="payroll-settings-field">
+                                        <label htmlFor="maxEncashmentDaysPerYear">Max Encashment Days Per Year (Optional)</label>
+                                        <input
+                                            id="maxEncashmentDaysPerYear"
+                                            type="number"
+                                            min="0"
+                                            step="0.5"
+                                            placeholder="Unlimited unused paid leave"
+                                            value={settings.maxEncashmentDaysPerYear}
+                                            onChange={(e) =>
+                                                updateSetting("maxEncashmentDaysPerYear", e.target.value)
+                                            }
+                                        />
+                                        <small>Leave blank to allow encashing any remaining eligible paid leave balance.</small>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     )}
-                </section>
+                </details>
 
                 <section className="payroll-settings-card salary-components-card">
                     <div className="payroll-settings-card-heading salary-components-heading">
@@ -869,19 +926,20 @@ export default function PayrollSettings() {
                         <div>
                             <h2>Salary components</h2>
                             <p>
-                                Manage the earning, deduction and employer contribution
-                                components available for salary structures and payroll.
+                                Define reusable earning, deduction, and employer contribution components. Amounts and percentages are configured per Salary Structure.
                             </p>
                         </div>
 
-                        <button
-                            type="button"
-                            className="salary-component-add-btn"
-                            onClick={() => openComponentModal()}
-                        >
-                            <Plus size={17} />
-                            Add component
-                        </button>
+                        {canCreatePayroll() && (
+                            <button
+                                type="button"
+                                className="salary-component-add-btn"
+                                onClick={() => openComponentModal()}
+                            >
+                                <Plus size={17} />
+                                Add component
+                            </button>
+                        )}
                     </div>
 
                     <div className="salary-components-toolbar">
@@ -952,9 +1010,8 @@ export default function PayrollSettings() {
                             <thead>
                                 <tr>
                                     <th>Component</th>
-                                    <th>Type</th>
-                                    <th>Calculation</th>
-                                    <th>Gross / CTC</th>
+                                    <th>Category</th>
+                                    <th>Calculation method</th>
                                     <th>Status</th>
                                     <th className="salary-components-actions-heading">
                                         Actions
@@ -965,7 +1022,7 @@ export default function PayrollSettings() {
                             <tbody>
                                 {componentsLoading ? (
                                     <tr>
-                                        <td colSpan={6} style={{ textAlign: "center", padding: "2rem" }}>
+                                        <td colSpan={5} style={{ textAlign: "center", padding: "2rem" }}>
                                             <p style={{ color: "var(--text-muted, #64748b)" }}>Loading components from server...</p>
                                         </td>
                                     </tr>
@@ -975,11 +1032,6 @@ export default function PayrollSettings() {
                                             <td>
                                                 <div className="salary-component-name">
                                                     <strong>{component.name}</strong>
-                                                    {component.code && (
-                                                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted, #64748b)", marginLeft: "0.5rem" }}>
-                                                            ({component.code})
-                                                        </span>
-                                                    )}
                                                 </div>
                                             </td>
 
@@ -994,33 +1046,34 @@ export default function PayrollSettings() {
                                             <td>
                                                 <div className="salary-component-calculation">
                                                     <strong>
-                                                        {{
-                                                            fixed: `Fixed (₹${Number(component.value || 0).toLocaleString("en-IN")})`,
-                                                            percentage: `${component.value}%`,
-                                                            per_day: "Per-day calculation",
-                                                            slab_based: "Slab-based",
-                                                            manual: "Manual / variable",
-                                                        }[component.calculationMethod] || "Custom calculation"}
+                                                        {component.calculationMethod === "percentage"
+                                                            ? "Percentage"
+                                                            : component.calculationMethod === "slab"
+                                                                ? "Slab"
+                                                                : component.calculationMethod === "per_day"
+                                                                    ? "Per Day"
+                                                                    : component.calculationMethod === "manual"
+                                                                        ? "Manual"
+                                                                        : "Fixed Amount"}
                                                     </strong>
 
                                                     {component.calculationMethod === "percentage" && (
                                                         <span>
                                                             of{" "}
                                                             {component.calculationBasis === "GROSS"
-                                                                ? "Gross earnings"
-                                                                : components.find((item) => item.code.toUpperCase() === String(component.calculationBasis || "BASIC").toUpperCase())?.name || component.calculationBasis || "Basic salary"}
+                                                                ? "Gross Salary"
+                                                                : component.calculationBasis === "BASIC"
+                                                                    ? "Basic Salary"
+                                                                    : component.calculationBasis}
                                                         </span>
                                                     )}
+                                                    {component.isAdvanced && component.calculationMethod !== "percentage" && (
+                                                        <span>{formatAdvancedSummary(component)}</span>
+                                                    )}
+                                                    {component.isBalancing && (
+                                                        <span>Balancing component</span>
+                                                    )}
                                                 </div>
-                                            </td>
-
-                                            <td>
-                                                <span>
-                                                    Gross: {component.includeInGross ? "Yes" : "No"}
-                                                </span>
-                                                <span className="salary-component-secondary-line">
-                                                    CTC: {component.includeInCtc ? "Yes" : "No"}
-                                                </span>
                                             </td>
 
                                             <td>
@@ -1035,30 +1088,34 @@ export default function PayrollSettings() {
 
                                             <td>
                                                 <div className="salary-component-row-actions">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => openComponentModal(component)}
-                                                        aria-label={`Edit ${component.name}`}
-                                                        title="Edit component"
-                                                    >
-                                                        <Pencil size={16} />
-                                                    </button>
+                                                    {canUpdatePayroll() && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openComponentModal(component)}
+                                                                aria-label={`Edit ${component.name}`}
+                                                                title="Edit component"
+                                                            >
+                                                                <Pencil size={16} />
+                                                            </button>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            toggleComponentStatus(component.id)
-                                                        }
-                                                        aria-label={`${component.active ? "Deactivate" : "Activate"
-                                                            } ${component.name}`}
-                                                        title={
-                                                            component.active
-                                                                ? "Deactivate component"
-                                                                : "Activate component"
-                                                        }
-                                                    >
-                                                        <Power size={16} />
-                                                    </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    toggleComponentStatus(component.id)
+                                                                }
+                                                                aria-label={`${component.active ? "Deactivate" : "Activate"
+                                                                    } ${component.name}`}
+                                                                title={
+                                                                    component.active
+                                                                        ? "Deactivate component"
+                                                                        : "Activate component"
+                                                                }
+                                                            >
+                                                                <Power size={16} />
+                                                            </button>
+                                                        </>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -1067,7 +1124,7 @@ export default function PayrollSettings() {
 
                                 {!componentsLoading && filteredComponents.length === 0 && (
                                     <tr>
-                                        <td colSpan={6}>
+                                        <td colSpan={5}>
                                             <div className="salary-components-empty">
                                                 <Wallet size={25} />
                                                 <strong>No components found</strong>
@@ -1085,20 +1142,24 @@ export default function PayrollSettings() {
 
                 <div className="payroll-settings-bottom-actions">
                     <span className="payroll-settings-hint">
-                        Remember to save your changes before leaving this page.
+                        {canUpdatePayroll()
+                            ? "Remember to save your changes before leaving this page."
+                            : "View-only payroll settings access."}
                     </span>
 
-                    <Button
-                        type="submit"
-                        form="payroll-settings-form"
-                        variant="primary"
-                        loading={settingsSaving}
-                        disabled={settingsLoading || settingsSaving}
-                        className="payroll-settings-save-btn"
-                    >
-                        <Save size={16} strokeWidth={2} />
-                        <span>{settingsSaving ? "Saving..." : "Save settings"}</span>
-                    </Button>
+                    {canUpdatePayroll() && (
+                        <Button
+                            type="submit"
+                            form="payroll-settings-form"
+                            variant="primary"
+                            loading={settingsSaving}
+                            disabled={settingsLoading || settingsSaving}
+                            className="payroll-settings-save-btn"
+                        >
+                            <Save size={16} strokeWidth={2} />
+                            <span>{settingsSaving ? "Saving..." : "Save settings"}</span>
+                        </Button>
+                    )}
                 </div>
             </form>
 
@@ -1125,8 +1186,7 @@ export default function PayrollSettings() {
                                         : "Add salary component"}
                                 </h2>
                                 <p>
-                                    Configure how this component will be used in salary
-                                    templates and structures.
+                                    Define a reusable component. Percentages and fixed amounts are set inside each Salary Structure.
                                 </p>
                             </div>
 
@@ -1151,29 +1211,14 @@ export default function PayrollSettings() {
                                         onChange={(event) =>
                                             updateComponentField("name", event.target.value)
                                         }
-                                        placeholder="e.g. Travel Allowance"
+                                        placeholder="e.g. Basic, HRA, Software Allowance"
                                         maxLength={100}
                                         required
                                     />
                                 </div>
 
                                 <div className="payroll-settings-field">
-                                    <label htmlFor="componentCode">
-                                        Component code
-                                    </label>
-                                    <input
-                                        id="componentCode"
-                                        value={componentForm.code}
-                                        onChange={(event) =>
-                                            updateComponentField("code", event.target.value.toUpperCase())
-                                        }
-                                        placeholder="e.g. TRAVEL_ALLOW"
-                                        maxLength={50}
-                                    />
-                                </div>
-
-                                <div className="payroll-settings-field">
-                                    <label htmlFor="componentType">Component type *</label>
+                                    <label htmlFor="componentType">Category *</label>
                                     <select
                                         id="componentType"
                                         value={componentForm.type}
@@ -1183,10 +1228,10 @@ export default function PayrollSettings() {
                                     >
                                         <option value="earning">Earning</option>
                                         <option value="employee_deduction">
-                                            Employee deduction
+                                            Employee Deduction
                                         </option>
                                         <option value="employer_contribution">
-                                            Employer contribution
+                                            Employer Contribution
                                         </option>
                                     </select>
                                 </div>
@@ -1199,143 +1244,99 @@ export default function PayrollSettings() {
                                     <select
                                         id="calculationMethod"
                                         value={componentForm.calculationMethod}
+                                        disabled={Boolean(componentForm.isAdvanced)}
                                         onChange={(event) => {
                                             const method = event.target.value;
                                             updateComponentField("calculationMethod", method);
                                             if (method === "percentage" && !componentForm.calculationBasis) {
-                                                updateComponentField("calculationBasis", "BASIC");
-                                            }
-                                            if (method === "slab_based" && !(componentForm.calculationConfig?.slabs || []).length) {
-                                                updateCalculationConfig("slabs", [{ min: "0", max: "", amount: "0" }]);
+                                                updateComponentField("calculationBasis", "GROSS");
                                             }
                                         }}
                                     >
-                                        <option value="fixed">Fixed amount</option>
+                                        <option value="fixed">Fixed Amount</option>
                                         <option value="percentage">Percentage</option>
-                                        <option value="per_day">Per-day calculation</option>
-                                        <option value="slab_based">Slab-based</option>
-                                        <option value="manual">Manual / variable</option>
+                                        {componentForm.calculationMethod === "slab" && <option value="slab">Slab (Advanced)</option>}
+                                        {componentForm.calculationMethod === "per_day" && <option value="per_day">Per Day (Advanced)</option>}
+                                        {componentForm.calculationMethod === "manual" && <option value="manual">Manual (Advanced)</option>}
                                     </select>
                                 </div>
 
                                 {componentForm.calculationMethod === "percentage" && (
                                     <div className="payroll-settings-field">
                                         <label htmlFor="calculationBasis">
-                                            Calculate percentage of *
+                                            Percentage basis *
                                         </label>
                                         <select
                                             id="calculationBasis"
-                                            value={componentForm.calculationBasis || "BASIC"}
+                                            value={componentForm.calculationBasis || "GROSS"}
+                                            disabled={Boolean(componentForm.isAdvanced)}
                                             onChange={(event) => updateComponentField("calculationBasis", event.target.value)}
                                         >
-                                            {componentForm.type === "employee_deduction" && (
-                                                <option value="GROSS">Gross earnings</option>
-                                            )}
-                                            {components
-                                                .filter((item) => item.active && item.type === "earning" && item.id !== editingComponentId)
-                                                .map((item) => (
-                                                    <option key={item.id || item.code} value={item.code.toUpperCase()}>
-                                                        {item.name} ({item.code})
-                                                    </option>
-                                                ))}
-                                            {!components.some((item) => item.active && item.type === "earning" && item.code.toUpperCase() === "BASIC" && item.id !== editingComponentId) && (
-                                                <option value="BASIC">Basic salary (BASIC)</option>
+                                            <option value="GROSS">Gross Salary</option>
+                                            <option value="BASIC">Basic Salary</option>
+                                            {!["GROSS", "BASIC"].includes(componentForm.calculationBasis) && (
+                                                <option value={componentForm.calculationBasis}>{componentForm.calculationBasis}</option>
                                             )}
                                         </select>
-                                        <small>Choose a component code that payroll can resolve. CTC is not a supported calculation base.</small>
+                                        <small>Percentage values are configured per Salary Structure.</small>
                                     </div>
                                 )}
-
-                                {componentForm.calculationMethod !== "slab_based" && (
-                                    <div className="payroll-settings-field">
-                                        <label htmlFor="componentValue">
-                                            {componentForm.calculationMethod === "percentage"
-                                                ? "Default percentage (%)"
-                                                : componentForm.calculationMethod === "per_day"
-                                                    ? "Monthly reference amount (₹)"
-                                                    : "Default amount (₹)"}
-                                        </label>
-                                        <input
-                                            id="componentValue"
-                                            type="number"
-                                            min="0"
-                                            max={componentForm.calculationMethod === "percentage" ? "100" : undefined}
-                                            step="0.01"
-                                            value={componentForm.value}
-                                            onChange={(event) => updateComponentField("value", event.target.value)}
-                                            required
-                                        />
-                                        {componentForm.calculationMethod === "per_day" && (
-                                            <small>Payroll uses this value divided by the calendar days in the payroll month, multiplied by payable days.</small>
-                                        )}
-                                    </div>
-                                )}
-
                             </div>
 
-                            {componentForm.calculationMethod === "slab_based" && (
-                                <div className="salary-component-slabs" style={{ marginTop: "1rem", padding: "1rem", border: "1px solid var(--border-color, #dbe2e8)", borderRadius: "8px" }}>
-                                    <div className="salary-component-slabs-heading" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", marginBottom: "0.75rem" }}>
-                                        <div>
-                                            <strong>Slab rules</strong>
-                                            <p>Match gross earnings to a range; the first matching slab amount is applied.</p>
-                                        </div>
-                                        <button type="button" className="salary-component-add-btn" onClick={addSlab}>
-                                            <Plus size={15} /> Add slab
-                                        </button>
-                                    </div>
-                                    {(componentForm.calculationConfig?.slabs || []).map((slab, index) => (
-                                        <div className="salary-component-slab-row" key={`slab-${index}`} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr)) auto", alignItems: "end", gap: "0.75rem", marginBottom: "0.75rem" }}>
-                                            <label>
-                                                Minimum (₹)
-                                                <input type="number" min="0" step="0.01" value={slab.min ?? ""} onChange={(event) => updateSlab(index, "min", event.target.value)} required />
-                                            </label>
-                                            <label>
-                                                Maximum (₹)
-                                                <input type="number" min="0" step="0.01" value={slab.max ?? ""} placeholder="No upper limit" onChange={(event) => updateSlab(index, "max", event.target.value)} />
-                                            </label>
-                                            <label>
-                                                Deduction amount (₹)
-                                                <input type="number" min="0" step="0.01" value={slab.amount ?? ""} onChange={(event) => updateSlab(index, "amount", event.target.value)} required />
-                                            </label>
-                                            <button type="button" className="salary-component-slab-remove" onClick={() => removeSlab(index)} aria-label={`Remove slab ${index + 1}`} disabled={(componentForm.calculationConfig?.slabs || []).length <= 1}>
-                                                <X size={16} />
-                                            </button>
-                                        </div>
-                                    ))}
-                                    <small style={{ color: "var(--text-muted, #64748b)" }}>Slab-based calculations are supported by the payroll engine for employee deductions. A blank maximum means there is no upper limit.</small>
+                            {componentForm.isAdvanced && (
+                                <div
+                                    className="salary-component-advanced-notice"
+                                    role="status"
+                                    style={{
+                                        marginTop: "0.75rem",
+                                        padding: "0.65rem 0.85rem",
+                                        borderRadius: "8px",
+                                        background: "#fef3c7",
+                                        color: "#92400e",
+                                        fontSize: "0.85rem",
+                                        lineHeight: 1.4,
+                                    }}
+                                >
+                                    <strong>Advanced backend rule preserved:</strong>{" "}
+                                    {formatAdvancedSummary(componentForm)}. Method and custom formula configuration cannot be overwritten from this quick editor.
                                 </div>
                             )}
 
                             <div className="salary-component-checkboxes">
+                                {componentForm.type === "earning" && (
+                                    <>
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(componentForm.includeInGross)}
+                                                onChange={(event) =>
+                                                    updateComponentField("includeInGross", event.target.checked)
+                                                }
+                                            />
+                                            Include in Gross Salary
+                                        </label>
+                                        <label>
+                                            <input
+                                                type="checkbox"
+                                                checked={Boolean(componentForm.isBalancing)}
+                                                onChange={(event) =>
+                                                    updateComponentField("isBalancing", event.target.checked)
+                                                }
+                                            />
+                                            Balancing component
+                                        </label>
+                                    </>
+                                )}
                                 <label>
                                     <input
                                         type="checkbox"
-                                        checked={componentForm.includeInGross}
+                                        checked={Boolean(componentForm.includeInCtc)}
                                         onChange={(event) =>
-                                            updateComponentField(
-                                                "includeInGross",
-                                                event.target.checked
-                                            )
+                                            updateComponentField("includeInCtc", event.target.checked)
                                         }
                                     />
-                                    Include in gross earnings
+                                    Include in Total CTC
                                 </label>
-
-                                <label>
-                                    <input
-                                        type="checkbox"
-                                        checked={componentForm.includeInCtc}
-                                        onChange={(event) =>
-                                            updateComponentField(
-                                                "includeInCtc",
-                                                event.target.checked
-                                            )
-                                        }
-                                    />
-                                    Include in CTC
-                                </label>
-
                                 <label>
                                     <input
                                         type="checkbox"

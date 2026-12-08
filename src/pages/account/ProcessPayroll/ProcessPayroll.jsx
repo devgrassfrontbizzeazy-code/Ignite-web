@@ -20,11 +20,17 @@ import PayrollWorkflowNav from "../../../components/account/PayrollWorkflowNav";
 import EmployeePayrollDetailDrawer from "../../../components/account/EmployeePayrollDetailDrawer/EmployeePayrollDetailDrawer";
 import { useNotification } from "../../../context/NotificationContext";
 import {
+    canCreatePayroll,
+    canUpdatePayroll,
+    canExportPayroll,
+} from "../../../utils/permissionUtils";
+import {
     calculatePayroll,
     createPayrollDraft,
     recalculatePayrollDraft,
     getPayrollDrafts,
     getPayrollDraft,
+    getPayrollSettings,
     exportPayrollRun,
     unwrapList,
     triggerBlobDownload,
@@ -212,22 +218,6 @@ const isInsuranceComponent = (item) => {
     return code.includes("insurance") || name.includes("insurance");
 };
 
-const isOtherDeductionComponent = (item) => {
-    const code = normalizeText(item?.code);
-    const name = normalizeText(item?.name ?? item?.component_name);
-
-    // Keep LOP separate, but include professional tax and generic other deductions.
-    return (
-        code === "od" ||
-        code === "other deduction" ||
-        code === "pt" ||
-        code === "professional tax" ||
-        name === "other deductions" ||
-        name === "other deduction" ||
-        name === "professional tax"
-    );
-};
-
 const getStructureId = (row) => {
     const value =
         row?.salary_structure_id ??
@@ -325,23 +315,26 @@ const normalizePayrollRow = (row, index) => {
             ? getComponentAmount(deductions, isInsuranceComponent)
             : toNumber(row?.insurance);
 
-    const otherDeductionsFromBreakdown = deductions
-        .filter(isOtherDeductionComponent)
-        .reduce(
-            (sum, item) =>
-                sum +
-                toNumber(
-                    item?.amount ??
-                    item?.calculated_amount ??
-                    item?.value ??
-                    item?.total
-                ),
-            0
-        );
-
     const otherDeductions =
         deductions.length > 0
-            ? otherDeductionsFromBreakdown
+            ? deductions
+                .filter(
+                    (item) =>
+                        !isLopComponent(item) &&
+                        !isPfComponent(item) &&
+                        !isInsuranceComponent(item)
+                )
+                .reduce(
+                    (sum, item) =>
+                        sum +
+                        toNumber(
+                            item?.amount ??
+                            item?.calculated_amount ??
+                            item?.value ??
+                            item?.total
+                        ),
+                    0
+                )
             : toNumber(row?.other_deductions ?? row?.otherDeductions);
 
     const deductionsTotalFromBreakdown = deductions.reduce(
@@ -389,6 +382,16 @@ const normalizePayrollRow = (row, index) => {
         })
         .filter(Boolean);
 
+    const warnings = asArray(row?.warnings)
+        .map((item) => {
+            if (typeof item === "string") return item;
+            if (item && typeof item === "object") {
+                return item.message ?? item.detail ?? item.description ?? String(item);
+            }
+            return String(item ?? "");
+        })
+        .filter(Boolean);
+
     const status = row?.status ?? (structureId ? "Ready" : "Missing salary structure");
 
     return {
@@ -425,11 +428,27 @@ const normalizePayrollRow = (row, index) => {
         insurance,
         lop,
         otherDeductions,
+        employerContributions: toNumber(
+            row?.total_employer_contributions ??
+            row?.totalEmployerContributions ??
+            0
+        ),
+        ctc: toNumber(row?.ctc ?? 0) || (gross + toNumber(row?.total_employer_contributions ?? row?.totalEmployerContributions ?? 0)),
+        lwpDays: toNumber(row?.lwp_days ?? row?.lwpDays ?? row?.attendance_summary?.total_unpaid_days ?? 0),
+        lwpDeduction: toNumber(row?.lwp_deduction ?? row?.lwpDeduction ?? lop),
+        leaveEncashmentDays: toNumber(row?.leave_encashment_days ?? row?.leaveEncashmentDays ?? 0),
+        leaveEncashmentAmount: toNumber(row?.leave_encashment_amount ?? row?.leaveEncashmentAmount ?? 0),
+        employerContributionsBreakdown: asArray(
+            row?.employer_contributions_breakdown ?? row?.employerContributionsBreakdown
+        ),
+        componentOverrides: row?.component_overrides ?? row?.componentOverrides ?? {},
+        overrideAuditTrail: asArray(row?.override_audit_trail ?? row?.overrideAuditTrail),
         gross,
         totalDeductions,
         net,
         status,
         exceptions,
+        warnings,
         earningsBreakdown: earnings,
         deductionsBreakdown: deductions,
         attendanceSummary:
@@ -494,14 +513,32 @@ export default function ProcessPayroll() {
     const [exporting, setExporting] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [selectedRecord, setSelectedRecord] = useState(null);
+    const [includeLeaveEncashment, setIncludeLeaveEncashment] = useState(false);
+    const [leaveEncashmentPolicyEnabled, setLeaveEncashmentPolicyEnabled] = useState(false);
 
-    const loadData = useCallback(async () => {
+    const [recalculating, setRecalculating] = useState(false);
+
+    const loadData = useCallback(async (forceFresh = false) => {
         setLoading(true);
         setLoadError("");
 
         try {
-            const draftsResult = await getPayrollDrafts();
+            const reqCfg = forceFresh ? { skipCache: true } : {};
+            const [draftsResult, settingsResult] = await Promise.all([
+                getPayrollDrafts({}, reqCfg),
+                getPayrollSettings(reqCfg).catch(() => null),
+            ]);
             setExistingDrafts(unwrapList(draftsResult));
+            const settingsData = settingsResult?.data ?? settingsResult;
+            const encashmentEnabled = Boolean(
+                settingsData?.leave_encashment_enabled ??
+                settingsData?.leaveEncashmentEnabled ??
+                false
+            );
+            setLeaveEncashmentPolicyEnabled(encashmentEnabled);
+            if (!encashmentEnabled) {
+                setIncludeLeaveEncashment(false);
+            }
         } catch (error) {
             console.error("Failed to load payroll drafts:", error);
             setLoadError("Payroll drafts could not be loaded. Please try again.");
@@ -512,7 +549,7 @@ export default function ProcessPayroll() {
     }, []);
 
     useEffect(() => {
-        loadData();
+        void Promise.resolve().then(loadData);
     }, [loadData]);
 
     const periodEnd = useMemo(() => {
@@ -563,32 +600,52 @@ export default function ProcessPayroll() {
 
     const handleRecalculateDraft = async () => {
         if (!existingRun?.id) return;
-        const res = await recalculatePayrollDraft(existingRun.id);
-        const detail = res?.data ?? res;
-        if (detail?.records) {
-            setRows(detail.records.map(normalizePayrollRow));
-            if (selectedRecord) {
-                const fresh = detail.records.find(
-                    (r) =>
-                        (selectedRecord.recordId && String(r.id) === String(selectedRecord.recordId)) ||
-                        String(r.employee) === String(selectedRecord.employeeId)
-                );
-                if (fresh) setSelectedRecord(normalizePayrollRow(fresh));
+        setRecalculating(true);
+        try {
+            const res = await recalculatePayrollDraft(existingRun.id);
+            const detail = res?.data ?? res;
+            if (detail?.records) {
+                const mapped = detail.records.map(normalizePayrollRow);
+                setRows(mapped);
+                setHasGenerated(true);
+                if (selectedRecord) {
+                    const fresh = detail.records.find(
+                        (r) =>
+                            (selectedRecord.recordId && String(r.id) === String(selectedRecord.recordId)) ||
+                            String(r.employee) === String(selectedRecord.employeeId)
+                    );
+                    if (fresh) setSelectedRecord(normalizePayrollRow(fresh));
+                }
             }
+            const refreshedDrafts = await getPayrollDrafts({}, { skipCache: true });
+            setExistingDrafts(unwrapList(refreshedDrafts));
+            notify("success", `Payroll draft recalculated for ${periodLabel}.`);
+        } catch (err) {
+            console.error("Failed to recalculate draft:", err);
+            notify(
+                "error",
+                err?.response?.data?.error ||
+                err?.response?.data?.detail ||
+                "Failed to recalculate payroll draft."
+            );
+        } finally {
+            setRecalculating(false);
         }
-        const refreshedDrafts = await getPayrollDrafts();
-        setExistingDrafts(unwrapList(refreshedDrafts));
     };
 
     const loadExistingDraft = async () => {
         if (!existingRun?.id) return;
         setLoading(true);
         try {
-            const res = await getPayrollDraft(existingRun.id);
+            const res = await getPayrollDraft(existingRun.id, { skipCache: true });
             const detail = res?.data ?? res;
             const recs = detail?.records ?? detail?.employees ?? [];
-            setRows(recs.map(normalizePayrollRow));
+            const mapped = recs.map(normalizePayrollRow);
+            setRows(mapped);
             setHasGenerated(true);
+            if (leaveEncashmentPolicyEnabled) {
+                setIncludeLeaveEncashment(mapped.some((r) => r.leaveEncashmentDays > 0));
+            }
             notify("success", `Loaded saved payroll draft for ${periodLabel}.`);
         } catch (err) {
             console.error("Failed to load existing draft:", err);
@@ -607,7 +664,10 @@ export default function ProcessPayroll() {
         setGenerating(true);
 
         try {
-            const response = await calculatePayroll({ period });
+            const response = await calculatePayroll({
+                period,
+                include_leave_encashment: includeLeaveEncashment,
+            });
             const data = response?.data ?? response;
 
             const rowsFromObject =
@@ -649,6 +709,7 @@ export default function ProcessPayroll() {
 
             notify(
                 "error",
+                error?.response?.data?.error ||
                 error?.response?.data?.detail ||
                 error?.response?.data?.message ||
                 "Payroll calculation failed. Please try again."
@@ -671,6 +732,8 @@ export default function ProcessPayroll() {
                 0
             ),
             net: readyRows.reduce((sum, row) => sum + row.net, 0),
+            employerContributions: readyRows.reduce((sum, row) => sum + row.employerContributions, 0),
+            ctc: readyRows.reduce((sum, row) => sum + row.ctc, 0),
             lop: readyRows.reduce((sum, row) => sum + row.lop, 0),
         };
     }, [rows]);
@@ -702,14 +765,12 @@ export default function ProcessPayroll() {
         setSaving(true);
 
         try {
-            let savedResult;
-            if (existingRun?.id) {
-                savedResult = await recalculatePayrollDraft(existingRun.id);
-            } else {
-                savedResult = await createPayrollDraft({ period });
-            }
+            const savedResult = await createPayrollDraft({
+                period,
+                include_leave_encashment: includeLeaveEncashment,
+            });
 
-            const refreshedDrafts = await getPayrollDrafts();
+            const refreshedDrafts = await getPayrollDrafts({}, { skipCache: true });
             setExistingDrafts(unwrapList(refreshedDrafts));
 
             const detail = savedResult?.data ?? savedResult;
@@ -815,13 +876,24 @@ export default function ProcessPayroll() {
                                 placeholder="Select payroll month"
                             />
                         </div>
+
+                        {leaveEncashmentPolicyEnabled && (
+                            <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", marginLeft: "12px", fontSize: "0.85rem", fontWeight: 500, cursor: "pointer" }}>
+                                <input
+                                    type="checkbox"
+                                    checked={includeLeaveEncashment}
+                                    onChange={(e) => setIncludeLeaveEncashment(e.target.checked)}
+                                />
+                                <span>Include eligible leave encashment</span>
+                            </label>
+                        )}
                     </div>
 
                     <div className="process-payroll-actions">
                         <Button
                             variant="secondary"
-                            onClick={loadData}
-                            disabled={loading || generating}
+                            onClick={() => loadData(true)}
+                            disabled={loading || generating || recalculating}
                         >
                             <RefreshCw size={16} />
                             Refresh
@@ -831,7 +903,7 @@ export default function ProcessPayroll() {
                             <Button
                                 variant="secondary"
                                 onClick={loadExistingDraft}
-                                disabled={loading || generating}
+                                disabled={loading || generating || recalculating}
                                 title="Load saved draft from backend"
                             >
                                 <FileCheck2 size={16} />
@@ -839,13 +911,27 @@ export default function ProcessPayroll() {
                             </Button>
                         )}
 
-                        <Button
-                            onClick={generatePayroll}
-                            disabled={loading || generating || !period}
-                        >
-                            <Calculator size={16} />
-                            {generating ? "Calculating..." : "Generate Payroll"}
-                        </Button>
+                        {existingRun?.id && !existingRunLocked && canUpdatePayroll() && (
+                            <Button
+                                variant="secondary"
+                                onClick={handleRecalculateDraft}
+                                disabled={loading || generating || recalculating}
+                                title="Recalculate saved draft attendance & formulas"
+                            >
+                                <RefreshCw size={16} />
+                                {recalculating ? "Recalculating..." : "Recalculate"}
+                            </Button>
+                        )}
+
+                        {(canCreatePayroll() || canUpdatePayroll()) && (
+                            <Button
+                                onClick={generatePayroll}
+                                disabled={loading || generating || !period}
+                            >
+                                <Calculator size={16} />
+                                {generating ? "Calculating..." : "Generate Payroll"}
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -858,7 +944,7 @@ export default function ProcessPayroll() {
                 {loadError && (
                     <div className="process-payroll-error">
                         {loadError}
-                        <button type="button" onClick={loadData}>
+                        <button type="button" onClick={() => loadData(true)}>
                             Try again
                         </button>
                     </div>
@@ -930,6 +1016,32 @@ export default function ProcessPayroll() {
                                 </div>
                             </div>
                         </Card>
+
+                        <Card>
+                            <div className="process-payroll-stat">
+                                <span className="process-payroll-stat-icon">
+                                    <Wallet size={19} />
+                                </span>
+                                <div>
+                                    <span>Employer contributions</span>
+                                    <strong>{money(totals.employerContributions)}</strong>
+                                    <small>Added on top of Gross (never reduces Net)</small>
+                                </div>
+                            </div>
+                        </Card>
+
+                        <Card>
+                            <div className="process-payroll-stat">
+                                <span className="process-payroll-stat-icon">
+                                    <Wallet size={19} />
+                                </span>
+                                <div>
+                                    <span>Total CTC</span>
+                                    <strong>{money(totals.ctc)}</strong>
+                                    <small>Gross + Employer contributions</small>
+                                </div>
+                            </div>
+                        </Card>
                     </div>
 
                     {totals.missing > 0 && (
@@ -957,29 +1069,33 @@ export default function ProcessPayroll() {
                             </div>
 
                             <div className="process-payroll-actions">
-                                <Button
-                                    variant="secondary"
-                                    onClick={exportCSV}
-                                    disabled={exporting || loading || !existingRun?.id}
-                                >
-                                    <Download size={16} />
-                                    {exporting ? "Exporting..." : "Export CSV"}
-                                </Button>
+                                {canExportPayroll() && (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={exportCSV}
+                                        disabled={exporting || loading || !existingRun?.id}
+                                    >
+                                        <Download size={16} />
+                                        {exporting ? "Exporting..." : "Export CSV"}
+                                    </Button>
+                                )}
 
-                                <Button
-                                    onClick={saveDraft}
-                                    disabled={
-                                        saving ||
-                                        generating ||
-                                        loading ||
-                                        totals.missing > 0 ||
-                                        rows.length === 0 ||
-                                        existingRunLocked
-                                    }
-                                >
-                                    <Save size={16} />
-                                    {saving ? "Saving..." : "Save Draft"}
-                                </Button>
+                                {(existingRun?.id ? canUpdatePayroll() : canCreatePayroll()) && (
+                                    <Button
+                                        onClick={saveDraft}
+                                        disabled={
+                                            saving ||
+                                            generating ||
+                                            loading ||
+                                            totals.missing > 0 ||
+                                            rows.length === 0 ||
+                                            existingRunLocked
+                                        }
+                                    >
+                                        <Save size={16} />
+                                        {saving ? "Saving..." : "Save Draft"}
+                                    </Button>
+                                )}
                             </div>
                         </div>
 
@@ -998,11 +1114,13 @@ export default function ProcessPayroll() {
                                     <tr>
                                         <th>Employee</th>
                                         <th>Department</th>
-                                        <th>Salary structure</th>
+                                        <th>Salary assignment</th>
                                         <th>Basic</th>
                                         <th>Gross</th>
                                         <th>Deductions</th>
                                         <th>Net pay</th>
+                                        <th>Employer contrib.</th>
+                                        <th>CTC</th>
                                         <th>Status</th>
                                         <th className="text-right">Action</th>
                                     </tr>
@@ -1032,7 +1150,15 @@ export default function ProcessPayroll() {
                                                                 type="issue"
                                                             />
                                                         )}
-                                                        {row.description && !issues.length && (
+                                                        {row.warnings?.length > 0 && !issues.length && (
+                                                            <TruncatedDescription
+                                                                text={`Notice: ${row.warnings.join(" • ")}`}
+                                                                maxWords={5}
+                                                                maxChars={32}
+                                                                type="desc"
+                                                            />
+                                                        )}
+                                                        {row.description && !issues.length && !(row.warnings?.length > 0) && (
                                                             <TruncatedDescription
                                                                 text={row.description}
                                                                 maxWords={5}
@@ -1064,6 +1190,8 @@ export default function ProcessPayroll() {
                                                 <td className="process-payroll-net">
                                                     {money(row.net)}
                                                 </td>
+                                                <td>{money(row.employerContributions)}</td>
+                                                <td>{money(row.ctc)}</td>
 
                                                 <td>
                                                     <span
@@ -1107,6 +1235,8 @@ export default function ProcessPayroll() {
                                             <td>{money(totals.gross)}</td>
                                             <td>{money(totals.deductions)}</td>
                                             <td>{money(totals.net)}</td>
+                                            <td>{money(totals.employerContributions)}</td>
+                                            <td>{money(totals.ctc)}</td>
                                             <td />
                                             <td />
                                         </tr>

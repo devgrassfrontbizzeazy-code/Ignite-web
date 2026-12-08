@@ -434,6 +434,7 @@ export default function App() {
 
                       <Route path="/holidays" element={<Holidays />} />
                       <Route path="/my-payslips" element={<MyPayslips />} />
+                      <Route path="/account/my-payroll" element={<EmployeeSelfService />} />
 
                       {/* =================================================
                           WORK MANAGEMENT
@@ -520,7 +521,13 @@ export default function App() {
                         />
 
                         <Route path="/settings" element={<Settings />} />
+                      </Route>
 
+                      <Route
+                        element={
+                          <PermissionGuard requiredPermission="view_payroll" />
+                        }
+                      >
                         <Route
                           path="/account/payslips"
                           element={<Payslips />}
@@ -543,11 +550,6 @@ export default function App() {
                           path="/account/payroll-settings"
                           element={<PayrollSettings />}
                         />
-                        <Route
-                          path="/account/my-payroll"
-                          element={<EmployeeSelfService />}
-                        />
-
                       </Route>
 
                       {/* =================================================

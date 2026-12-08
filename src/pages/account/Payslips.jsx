@@ -494,7 +494,7 @@ const PayslipDocument = ({ payslip, company, currency }) => {
         ["Working Days", ["working_days", "total_working_days", "workingDays"]],
         ["Days Present", ["present_days", "days_present", "days_worked"]],
         ["Paid Leaves", ["approved_paid_leave_days", "paid_leave_days", "paid_leaves", "paid_leave"]],
-        ["Unpaid (LWOP)", ["unpaid_leave_days", "total_unpaid_days", "unpaid_days", "lwop_days", "lop_days"]],
+        ["Unpaid (LWOP)", ["total_unpaid_days", "lwp_days", "lwop_days", "unpaid_leave_days", "unpaid_days", "lop_days"]],
         ["Payable Days", ["payable_days", "paid_days", "days_paid"]],
     ];
     const attendanceFields = attendanceFieldDefinitions.map(([label, keys]) => [
@@ -510,14 +510,21 @@ const PayslipDocument = ({ payslip, company, currency }) => {
         "net_salary_words",
         "net_payable_in_words",
     ]) || amountInIndianWords(getNetSalary(payslip));
-    const companyContact = [
-        getDisplayValue(company, ["company_email", "email"]),
-        getDisplayValue(company, ["phone", "phone_number", "contact_number"]),
-        getDisplayValue(company, ["website"]),
-    ].filter(Boolean).join(" · ");
     const gross = getGross(payslip);
     const totalDeductions = getDeductions(payslip);
     const net = getNetSalary(payslip);
+    const employerContributions = toComponentList(
+        payslip.employer_contributions_breakdown ?? payslip.employerContributionsBreakdown ?? []
+    ).map((c) => ({ label: componentLabel(c), amount: componentAmount(c) })).filter((c) => c.amount !== null);
+    const totalEmployerContributions =
+        getNumber(payslip, ["total_employer_contributions", "totalEmployerContributions"]) ??
+        sumComponents(employerContributions) ??
+        0;
+    const ctc = getNumber(payslip, ["ctc"]) ?? ((gross ?? 0) + totalEmployerContributions);
+    const lwpDays = getNumber(payslip, ["lwp_days", "lwpDays"]);
+    const lwpDeduction = getNumber(payslip, ["lwp_deduction", "lwpDeduction"]);
+    const encashmentDays = getNumber(payslip, ["leave_encashment_days", "leaveEncashmentDays"]);
+    const encashmentAmount = getNumber(payslip, ["leave_encashment_amount", "leaveEncashmentAmount"]);
     const earningsSum = sumComponents(earnings);
     const deductionsSum = sumComponents(deductions);
     const discrepancies = [
@@ -654,6 +661,55 @@ const PayslipDocument = ({ payslip, company, currency }) => {
                 </div>
                 <strong>{formatCurrency(net, currency)}</strong>
             </div>
+
+            {(employerContributions.length > 0 || totalEmployerContributions > 0 || (ctc ?? 0) > (gross ?? 0) || (lwpDeduction ?? 0) > 0 || (encashmentAmount ?? 0) > 0) && (
+                <section className="payslip-template-section" style={{ marginTop: "0.75rem" }}>
+                    <table className="payslip-template-table">
+                        <thead>
+                            <tr>
+                                <th>Employer Contributions &amp; CTC Summary</th>
+                                <th>Details</th>
+                                <th>Amount ({currency})</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {(lwpDeduction ?? 0) > 0 && (
+                                <tr>
+                                    <td>LWP Deduction</td>
+                                    <td>{lwpDays ?? 0} unpaid day(s)</td>
+                                    <td>{formatCurrency(lwpDeduction, currency)}</td>
+                                </tr>
+                            )}
+                            {(encashmentAmount ?? 0) > 0 && (
+                                <tr>
+                                    <td>Paid Leave Encashment</td>
+                                    <td>{encashmentDays ?? 0} day(s) encashed</td>
+                                    <td>{formatCurrency(encashmentAmount, currency)}</td>
+                                </tr>
+                            )}
+                            {employerContributions.map((ec, idx) => (
+                                <tr key={`${ec.label}-${idx}`}>
+                                    <td>Employer: {ec.label}</td>
+                                    <td>Added on top of Gross</td>
+                                    <td>{formatCurrency(ec.amount, currency)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th>Total Employer Contributions</th>
+                                <th>Gross ({formatCurrency(gross, currency)}) + Employer Contrib.</th>
+                                <th>{formatCurrency(totalEmployerContributions, currency)}</th>
+                            </tr>
+                            <tr>
+                                <th>Total Cost to Company (CTC)</th>
+                                <th>Gross + Total Employer Contributions</th>
+                                <th>{formatCurrency(ctc, currency)}</th>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </section>
+            )}
 
             {/* <footer className="payslip-template-footer payslip-template-signatures">
                 <div className="payslip-template-signature">
@@ -989,7 +1045,7 @@ const Payslips = () => {
             ["Working days", attendance.working_days],
             ["Days present", attendance.present_days],
             ["Paid leaves", attendance.approved_paid_leave_days],
-            ["Unpaid leave / LWOP", attendance.unpaid_leave_days ?? attendance.total_unpaid_days],
+            ["Unpaid leave / LWOP", attendance.total_unpaid_days ?? attendance.unpaid_leave_days],
             ["Payable days", attendance.payable_days],
             ["", ""],
             ["Earnings", "Amount"],

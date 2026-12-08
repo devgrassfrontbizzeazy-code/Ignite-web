@@ -1,8 +1,8 @@
-import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import {
   canViewEmployeeAttendance,
   canViewOwnAttendance,
+  canViewPayroll,
 } from "../../utils/permissionUtils";
 
 /**
@@ -191,7 +191,8 @@ export default function PermissionGuard({
         userPermissions.includes("view_companydetails") ||
         userPermissions.includes("organization.view") ||
         userPermissions.includes("organization_setup.view")
-      ));
+      )) ||
+      (requiredPermission === "view_payroll" && canViewPayroll(user));
 
     if (!hasPerm) {
       if (showAccessDenied) {
