@@ -114,17 +114,12 @@ const Profile = () => {
   }, [currentUser]);
 
   const fullName = useMemo(() => {
-    if (employee?.fullName) return employee.fullName;
+    const first = employee?.firstName ?? employee?.first_name ?? "";
+    const middle = employee?.middleName ?? employee?.middle_name ?? "";
+    const last = employee?.lastName ?? employee?.last_name ?? "";
+    const composed = [first, middle, last].filter(Boolean).join(" ").trim();
 
-    const name = [
-      employee?.firstName,
-      employee?.middleName,
-      employee?.lastName,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    return name || currentUser?.full_name || currentUser?.email || "User";
+    return composed || employee?.fullName || employee?.full_name || currentUser?.full_name || currentUser?.email || "User";
   }, [employee, currentUser]);
 
   const profilePhoto =
@@ -170,13 +165,16 @@ const Profile = () => {
 
       setEditEmployee({
         ...employeeData,
-        firstName: employeeData?.firstName || employeeData?.first_name || "",
-        middleName: employeeData?.middleName || employeeData?.middle_name || "",
-        lastName: employeeData?.lastName || employeeData?.last_name || "",
-        gender: employeeData?.gender || "",
-        dateOfBirth: employeeData?.dateOfBirth || employeeData?.date_of_birth || null,
-        phone: employeeData?.phone || "",
-        address: employeeData?.address || "",
+        firstName: employeeData?.firstName ?? employeeData?.first_name ?? "",
+        first_name: employeeData?.firstName ?? employeeData?.first_name ?? "",
+        middleName: employeeData?.middleName ?? employeeData?.middle_name ?? "",
+        middle_name: employeeData?.middleName ?? employeeData?.middle_name ?? "",
+        lastName: employeeData?.lastName ?? employeeData?.last_name ?? "",
+        last_name: employeeData?.lastName ?? employeeData?.last_name ?? "",
+        gender: employeeData?.gender ?? "",
+        dateOfBirth: employeeData?.dateOfBirth ?? employeeData?.date_of_birth ?? null,
+        phone: employeeData?.phone ?? "",
+        address: employeeData?.address ?? "",
         emergencyContact: {
           name:
             employeeData?.emergencyContact?.name ||
@@ -214,9 +212,19 @@ const Profile = () => {
   };
 
   const handleEditChange = (field, value) => {
+    const aliasMap = {
+      firstName: "first_name",
+      first_name: "firstName",
+      middleName: "middle_name",
+      middle_name: "middleName",
+      lastName: "last_name",
+      last_name: "lastName",
+    };
+    const pairedField = aliasMap[field];
     setEditEmployee((prev) => ({
       ...prev,
       [field]: value,
+      ...(pairedField ? { [pairedField]: value } : {}),
     }));
   };
 
@@ -258,8 +266,9 @@ const Profile = () => {
       setSaveLoading(true);
       setEditError("");
 
-      const firstName = (editEmployee.firstName || editEmployee.first_name || "").trim();
-      const lastName = (editEmployee.lastName || editEmployee.last_name || "").trim();
+      const firstName = (editEmployee.firstName ?? editEmployee.first_name ?? "").trim();
+      const middleName = (editEmployee.middleName ?? editEmployee.middle_name ?? "").trim();
+      const lastName = (editEmployee.lastName ?? editEmployee.last_name ?? "").trim();
 
       if (!firstName) {
         setEditError("First Name is required.");
@@ -326,7 +335,7 @@ const Profile = () => {
         const { updateFieldSalesEmployee } = await import("../../services/api/fieldSalesAPI");
         const payload = {
           first_name: firstName,
-          middle_name: (editEmployee.middleName || editEmployee.middle_name || "").trim(),
+          middle_name: middleName,
           last_name: lastName,
           gender: editEmployee.gender || "",
           date_of_birth: cleanDob,
@@ -346,13 +355,21 @@ const Profile = () => {
           data.photoUrl ||
           data.photo_url ||
           (profilePhotoFile ? profilePhotoPreview : employee.profile_photo_url);
+        const nextFirst = data.first_name ?? data.firstName ?? firstName;
+        const nextMiddle = data.middle_name ?? data.middleName ?? middleName;
+        const nextLast = data.last_name ?? data.lastName ?? lastName;
+        const nextFull = data.full_name || data.fullName || [nextFirst, nextMiddle, nextLast].filter(Boolean).join(" ").trim();
         updatedEmployee = {
           ...employee,
           ...data,
-          firstName: data.first_name ?? firstName,
-          middleName: data.middle_name ?? (editEmployee.middleName || ""),
-          lastName: data.last_name ?? lastName,
-          fullName: data.full_name || [firstName, editEmployee.middleName, lastName].filter(Boolean).join(" ").trim(),
+          firstName: nextFirst,
+          first_name: nextFirst,
+          middleName: nextMiddle,
+          middle_name: nextMiddle,
+          lastName: nextLast,
+          last_name: nextLast,
+          fullName: nextFull,
+          full_name: nextFull,
           phone: data.phone ?? formattedPhone,
           address: data.address ?? (editEmployee.address || "").trim(),
           gender: data.gender ?? (editEmployee.gender || ""),
@@ -364,7 +381,7 @@ const Profile = () => {
       } else {
         const payload = {
           first_name: firstName,
-          middle_name: (editEmployee.middleName || editEmployee.middle_name || "").trim(),
+          middle_name: middleName,
           last_name: lastName,
           gender: editEmployee.gender || "",
           date_of_birth: cleanDob,
@@ -389,13 +406,21 @@ const Profile = () => {
           data.profile_photo?.url ||
           data.photo ||
           (profilePhotoFile ? profilePhotoPreview : employee.profile_photo_url);
+        const nextFirst = data.first_name ?? data.firstName ?? firstName;
+        const nextMiddle = data.middle_name ?? data.middleName ?? middleName;
+        const nextLast = data.last_name ?? data.lastName ?? lastName;
+        const nextFull = data.full_name || data.fullName || [nextFirst, nextMiddle, nextLast].filter(Boolean).join(" ").trim();
         updatedEmployee = {
           ...employee,
           ...data,
-          firstName: data.first_name ?? data.firstName ?? firstName,
-          middleName: data.middle_name ?? data.middleName ?? (editEmployee.middleName || ""),
-          lastName: data.last_name ?? data.lastName ?? lastName,
-          fullName: data.full_name || data.fullName || [firstName, editEmployee.middleName, lastName].filter(Boolean).join(" ").trim(),
+          firstName: nextFirst,
+          first_name: nextFirst,
+          middleName: nextMiddle,
+          middle_name: nextMiddle,
+          lastName: nextLast,
+          last_name: nextLast,
+          fullName: nextFull,
+          full_name: nextFull,
           phone: data.phone ?? formattedPhone,
           address: data.address ?? (editEmployee.address || "").trim(),
           gender: data.gender ?? (editEmployee.gender || ""),
@@ -431,6 +456,7 @@ const Profile = () => {
         const mergedUser = {
           ...storedUser,
           first_name: updatedEmployee?.firstName ?? storedUser.first_name,
+          middle_name: updatedEmployee?.middleName ?? updatedEmployee?.middle_name ?? storedUser.middle_name ?? "",
           last_name: updatedEmployee?.lastName ?? storedUser.last_name,
           phone: updatedEmployee?.phone ?? storedUser.phone,
           address: updatedEmployee?.address ?? storedUser.address,
@@ -516,8 +542,17 @@ const Profile = () => {
           const empRes = await getCurrentEmployee();
           const empData = empRes?.data || empRes;
           if (empData && (empData.employeeCode || empData.employee_code || empData.email)) {
+            const first = empData.firstName ?? empData.first_name ?? "";
+            const middle = empData.middleName ?? empData.middle_name ?? "";
+            const last = empData.lastName ?? empData.last_name ?? "";
             matchedEmployee = {
               ...empData,
+              firstName: first,
+              first_name: first,
+              middleName: middle,
+              middle_name: middle,
+              lastName: last,
+              last_name: last,
               isFieldSalesEmployee: Boolean(
                 empData.is_field_sales_employee || empData.isFieldSalesEmployee
               ),
@@ -542,8 +577,17 @@ const Profile = () => {
             const empRes = await getEmployee(user.employee_id);
             const empData = empRes?.data || empRes;
             if (empData && (empData.employeeCode || empData.employee_code || empData.email)) {
+              const first = empData.firstName ?? empData.first_name ?? "";
+              const middle = empData.middleName ?? empData.middle_name ?? "";
+              const last = empData.lastName ?? empData.last_name ?? "";
               matchedEmployee = {
                 ...empData,
+                firstName: first,
+                first_name: first,
+                middleName: middle,
+                middle_name: middle,
+                lastName: last,
+                last_name: last,
                 employeeCode: empData.employeeCode || empData.employee_code,
                 employee_code: empData.employee_code || empData.employeeCode,
                 profile_photo_url:
@@ -625,8 +669,17 @@ const Profile = () => {
                 item?.email?.toLowerCase() === user.email.toLowerCase(),
             );
             if (hrmsMatched) {
+              const first = hrmsMatched.firstName ?? hrmsMatched.first_name ?? "";
+              const middle = hrmsMatched.middleName ?? hrmsMatched.middle_name ?? "";
+              const last = hrmsMatched.lastName ?? hrmsMatched.last_name ?? "";
               matchedEmployee = {
                 ...hrmsMatched,
+                firstName: first,
+                first_name: first,
+                middleName: middle,
+                middle_name: middle,
+                lastName: last,
+                last_name: last,
                 employeeCode: hrmsMatched.employeeCode || hrmsMatched.employee_code,
                 employee_code: hrmsMatched.employee_code || hrmsMatched.employeeCode,
                 profile_photo_url: hrmsMatched.profile_photo_url || hrmsMatched.profilePhotoUrl || user.profile_photo_url || user.photo_url,
@@ -648,7 +701,11 @@ const Profile = () => {
             employeeCode: userEmployeeCode,
             employee_code: userEmployeeCode,
             firstName: user.first_name || user.username || "",
+            first_name: user.first_name || user.username || "",
+            middleName: user.middle_name || "",
+            middle_name: user.middle_name || "",
             lastName: user.last_name || "",
+            last_name: user.last_name || "",
             fullName: user.full_name || user.username || "User",
             email: user.email,
             phone: user.phone || "",
@@ -817,19 +874,19 @@ const Profile = () => {
               <InfoItem
                 icon={UserRound}
                 label="First Name"
-                value={employee.firstName}
+                value={employee.firstName ?? employee.first_name}
               />
 
               <InfoItem
                 icon={UserRound}
                 label="Middle Name"
-                value={employee.middleName}
+                value={employee.middleName ?? employee.middle_name}
               />
 
               <InfoItem
                 icon={UserRound}
                 label="Last Name"
-                value={employee.lastName}
+                value={employee.lastName ?? employee.last_name}
               />
 
               <InfoItem
