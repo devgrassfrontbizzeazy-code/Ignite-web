@@ -65,27 +65,24 @@ export const getCurrentEmployee = async () => {
 export const createEmployee = async (employeeData) => {
   const hasFiles = isFormDataRequired(employeeData);
   const payload = hasFiles ? buildFormData(employeeData) : employeeData;
-  const headers = hasFiles ? { "Content-Type": "multipart/form-data" } : undefined;
 
-  const response = await api.post("/employees/", payload, { headers });
+  const response = await api.post("/employees/", payload);
   return response.data;
 };
 
 export const updateEmployee = async (id, employeeData) => {
   const hasFiles = isFormDataRequired(employeeData);
   const payload = hasFiles ? buildFormData(employeeData) : employeeData;
-  const headers = hasFiles ? { "Content-Type": "multipart/form-data" } : undefined;
 
-  const response = await api.put(`/employees/${id}/`, payload, { headers });
+  const response = await api.put(`/employees/${id}/`, payload);
   return response.data;
 };
 
 export const patchEmployee = async (id, employeeData) => {
   const hasFiles = isFormDataRequired(employeeData);
   const payload = hasFiles ? buildFormData(employeeData) : employeeData;
-  const headers = hasFiles ? { "Content-Type": "multipart/form-data" } : undefined;
 
-  const response = await api.patch(`/employees/${id}/`, payload, { headers });
+  const response = await api.patch(`/employees/${id}/`, payload);
   return response.data;
 };
 

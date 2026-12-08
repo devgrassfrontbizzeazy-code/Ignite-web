@@ -20,6 +20,7 @@ import Card from "../../components/common/Card/Card";
 import Button from "../../components/common/Button/Button";
 
 import { getCurrentUser } from "../../services/api/authAPI";
+import { useNotification } from "../../context/NotificationContext";
 import { canUpdateEmployees } from "../../utils/permissionUtils";
 import {
   getEmployees,
@@ -91,6 +92,7 @@ const SectionTitle = ({ icon: Icon, title, description }) => (
 );
 
 const Profile = () => {
+  const { showNotification } = useNotification();
   const [currentUser, setCurrentUser] = useState(null);
   const [employee, setEmployee] = useState(null);
 
@@ -200,12 +202,12 @@ const Profile = () => {
       setIsEditOpen(true);
     } catch (err) {
       console.error("Failed to load employee for editing:", err);
-
-      setEditError(
+      const errMsg =
         err?.response?.data?.message ||
-          err?.message ||
-          "Unable to open edit profile.",
-      );
+        err?.message ||
+        "Unable to open edit profile.";
+      setEditError(errMsg);
+      showNotification({ type: "error", message: errMsg });
     } finally {
       setEditLoading(false);
     }
@@ -338,20 +340,26 @@ const Profile = () => {
 
         const res = await updateFieldSalesEmployee(employee.id, payload);
         const data = res?.data || res;
+        const nextPhoto =
+          data.profile_photo_url ||
+          data.profilePhotoUrl ||
+          data.photoUrl ||
+          data.photo_url ||
+          (profilePhotoFile ? profilePhotoPreview : employee.profile_photo_url);
         updatedEmployee = {
           ...employee,
           ...data,
-          firstName: data.first_name || firstName,
-          middleName: data.middle_name || editEmployee.middleName,
-          lastName: data.last_name || lastName,
-          fullName: data.full_name || (firstName + " " + lastName).trim(),
-          phone: formattedPhone || data.phone || editEmployee.phone,
-          address: data.address || editEmployee.address,
-          gender: data.gender || editEmployee.gender,
-          dateOfBirth: data.date_of_birth || cleanDob,
-          date_of_birth: data.date_of_birth || cleanDob,
-          profile_photo_url: data.profile_photo_url || data.profilePhotoUrl || profilePhotoPreview || employee.profile_photo_url,
-          profilePhotoUrl: data.profile_photo_url || data.profilePhotoUrl || profilePhotoPreview || employee.profile_photo_url,
+          firstName: data.first_name ?? firstName,
+          middleName: data.middle_name ?? (editEmployee.middleName || ""),
+          lastName: data.last_name ?? lastName,
+          fullName: data.full_name || [firstName, editEmployee.middleName, lastName].filter(Boolean).join(" ").trim(),
+          phone: data.phone ?? formattedPhone,
+          address: data.address ?? (editEmployee.address || "").trim(),
+          gender: data.gender ?? (editEmployee.gender || ""),
+          dateOfBirth: data.date_of_birth ?? cleanDob,
+          date_of_birth: data.date_of_birth ?? cleanDob,
+          profile_photo_url: nextPhoto,
+          profilePhotoUrl: nextPhoto,
         };
       } else {
         const payload = {
@@ -364,41 +372,43 @@ const Profile = () => {
           address: (editEmployee.address || "").trim(),
           emergency_contact_name: ecName,
           emergency_contact_phone: ecPhone,
-
-          // Legacy camelCase fallbacks
-          firstName,
-          middleName: (editEmployee.middleName || editEmployee.middle_name || "").trim(),
-          lastName,
-          dateOfBirth: cleanDob,
         };
 
         if (profilePhotoFile) {
-          payload.photo = profilePhotoFile;
           payload.profile_photo = profilePhotoFile;
         }
 
         const response = await patchEmployee(employee.id, payload);
         const data = response?.data || response;
+        const nextPhoto =
+          data.profile_photo_url ||
+          data.profilePhotoUrl ||
+          data.photoUrl ||
+          data.photo_url ||
+          data.profilePhoto?.url ||
+          data.profile_photo?.url ||
+          data.photo ||
+          (profilePhotoFile ? profilePhotoPreview : employee.profile_photo_url);
         updatedEmployee = {
           ...employee,
           ...data,
-          firstName: data.first_name || data.firstName || firstName,
-          middleName: data.middle_name || data.middleName || editEmployee.middleName,
-          lastName: data.last_name || data.lastName || lastName,
-          fullName: data.full_name || data.fullName || (firstName + " " + lastName).trim(),
-          phone: formattedPhone || data.phone || editEmployee.phone,
-          address: data.address || editEmployee.address,
-          gender: data.gender || editEmployee.gender,
-          dateOfBirth: data.date_of_birth || data.dateOfBirth || cleanDob,
-          date_of_birth: data.date_of_birth || cleanDob,
-          emergency_contact_name: ecName,
-          emergency_contact_phone: ecPhone,
+          firstName: data.first_name ?? data.firstName ?? firstName,
+          middleName: data.middle_name ?? data.middleName ?? (editEmployee.middleName || ""),
+          lastName: data.last_name ?? data.lastName ?? lastName,
+          fullName: data.full_name || data.fullName || [firstName, editEmployee.middleName, lastName].filter(Boolean).join(" ").trim(),
+          phone: data.phone ?? formattedPhone,
+          address: data.address ?? (editEmployee.address || "").trim(),
+          gender: data.gender ?? (editEmployee.gender || ""),
+          dateOfBirth: data.date_of_birth ?? data.dateOfBirth ?? cleanDob,
+          date_of_birth: data.date_of_birth ?? cleanDob,
+          emergency_contact_name: data.emergency_contact_name ?? ecName,
+          emergency_contact_phone: data.emergency_contact_phone ?? ecPhone,
           emergencyContact: {
-            name: ecName,
-            phone: ecPhone,
+            name: data.emergency_contact_name ?? ecName,
+            phone: data.emergency_contact_phone ?? ecPhone,
           },
-          profile_photo_url: data.profile_photo_url || data.profilePhotoUrl || data.photo || profilePhotoPreview || employee.profile_photo_url,
-          profilePhotoUrl: data.profile_photo_url || data.profilePhotoUrl || data.photo || profilePhotoPreview || employee.profile_photo_url,
+          profile_photo_url: nextPhoto,
+          profilePhotoUrl: nextPhoto,
         };
       }
 
@@ -410,6 +420,7 @@ const Profile = () => {
         updatedEmployee?.profile_photo_url ||
         updatedEmployee?.profilePhotoUrl ||
         updatedEmployee?.photoUrl ||
+        updatedEmployee?.photo_url ||
         null;
 
       setProfilePhotoPreview(updatedPhoto);
@@ -419,6 +430,12 @@ const Profile = () => {
         const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
         const mergedUser = {
           ...storedUser,
+          first_name: updatedEmployee?.firstName ?? storedUser.first_name,
+          last_name: updatedEmployee?.lastName ?? storedUser.last_name,
+          phone: updatedEmployee?.phone ?? storedUser.phone,
+          address: updatedEmployee?.address ?? storedUser.address,
+          gender: updatedEmployee?.gender ?? storedUser.gender,
+          date_of_birth: updatedEmployee?.date_of_birth ?? storedUser.date_of_birth,
           profile_photo_url: updatedPhoto,
           photo_url: updatedPhoto,
           full_name: updatedEmployee?.fullName || updatedEmployee?.full_name || storedUser.full_name,
@@ -430,6 +447,7 @@ const Profile = () => {
       }
 
       setIsEditOpen(false);
+      showNotification({ type: "success", message: "Profile updated successfully." });
     } catch (err) {
       console.error("Failed to update profile:", err);
 
@@ -466,6 +484,7 @@ const Profile = () => {
       }
 
       setEditError(message);
+      showNotification({ type: "error", message });
     } finally {
       setSaveLoading(false);
     }
@@ -499,6 +518,9 @@ const Profile = () => {
           if (empData && (empData.employeeCode || empData.employee_code || empData.email)) {
             matchedEmployee = {
               ...empData,
+              isFieldSalesEmployee: Boolean(
+                empData.is_field_sales_employee || empData.isFieldSalesEmployee
+              ),
               employeeCode: empData.employeeCode || empData.employee_code,
               employee_code: empData.employee_code || empData.employeeCode,
               profile_photo_url:
@@ -1080,6 +1102,7 @@ const Profile = () => {
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
                 </select>
               </div>
 
