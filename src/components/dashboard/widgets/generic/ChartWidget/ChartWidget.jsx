@@ -57,15 +57,15 @@ const ChartWidget = ({
         <div className="chart-widget__empty">{emptyMessage}</div>
       ) : (
         <div className="chart-widget__chart">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             {type === "line" ? (
               <LineChart
                 data={chartData}
                 margin={{
-                  top: 10,
+                  top: 8,
                   right: 12,
                   left: -16,
-                  bottom: 4,
+                  bottom: 2,
                 }}
               >
                 <CartesianGrid
@@ -136,10 +136,10 @@ const ChartWidget = ({
               <BarChart
                 data={chartData}
                 margin={{
-                  top: 10,
+                  top: 8,
                   right: 12,
                   left: -16,
-                  bottom: series.length > 0 ? 0 : 4,
+                  bottom: series.length > 0 ? 0 : 2,
                 }}
               >
                 <CartesianGrid
@@ -189,7 +189,7 @@ const ChartWidget = ({
                 {series.length > 0 && (
                   <Legend
                     wrapperStyle={{
-                      paddingTop: 12,
+                      paddingTop: 10,
                       fontSize: 11,
                       fontFamily: "inherit",
                       color: "#1A1F24",

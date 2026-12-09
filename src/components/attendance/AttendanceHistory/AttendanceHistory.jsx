@@ -1,45 +1,59 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   FiCalendar,
   FiChevronLeft,
   FiChevronRight,
   FiDownload,
   FiList,
+  FiX,
 } from "react-icons/fi";
 
 import DatePicker from "../../common/DatePicker/DatePicker";
+import {
+  extractRecordIsoDate,
+  getCurrentMonthString,
+  getDisplayedAttendanceRecords,
+  getLocalTodayString,
+  getMonthDisplayLabel,
+  shiftMonthString,
+} from "../../../utils/attendanceUtils";
 
 import "./AttendanceHistory.css";
 
-const PERIODS = [
-  { label: "15 Days", value: "15d" },
-  { label: "1 Month", value: "1m" },
-  { label: "3 Months", value: "3m" },
-  { label: "6 Months", value: "6m" },
-  { label: "1 Year", value: "1y" },
-];
-
 const AttendanceHistory = ({
   records = [],
-  activePeriod = "15d",
-  onSelectPeriod,
+  selectedMonth = "",
+  effectiveMonth,
+  maxMonth,
+  onSelectMonth,
   onViewDetails,
   loading = false,
 }) => {
   const [view, setView] = useState("table");
-  const todayStr = new Date().toISOString().split("T")[0];
-  const [selectedDate, setSelectedDate] = useState(todayStr);
-  const [calendarDate, setCalendarDate] = useState(new Date());
+  const todayStr = getLocalTodayString();
+  const effectiveMaxMonth = maxMonth || getCurrentMonthString();
+  const isExplicitMonthSelection = Boolean(selectedMonth);
+  const activeMonth = selectedMonth || effectiveMonth || effectiveMaxMonth;
 
-  const calendarYear = calendarDate.getFullYear();
-  const calendarMonth = calendarDate.getMonth();
+  const [yearNum, monthNum] = activeMonth.split("-").map(Number);
+  const calendarYear = yearNum || new Date().getFullYear();
+  const calendarMonth = (monthNum || new Date().getMonth() + 1) - 1;
 
-  const monthName = calendarDate.toLocaleString("en-US", {
+  const selectedMonthLabel = getMonthDisplayLabel(activeMonth);
+  const monthName = new Date(calendarYear, calendarMonth, 1).toLocaleString("en-US", {
     month: "long",
   });
 
-  const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay();
+  const displayedRecords = useMemo(
+    () =>
+      getDisplayedAttendanceRecords(records, {
+        isExplicitMonthSelection,
+        defaultLimit: 10,
+      }),
+    [records, isExplicitMonthSelection]
+  );
 
+  const firstDayOfMonth = new Date(calendarYear, calendarMonth, 1).getDay();
   const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
 
   const calendarCells = [
@@ -55,13 +69,7 @@ const AttendanceHistory = ({
       "0",
     )}-${String(day).padStart(2, "0")}`;
 
-    return records.find((record) => {
-      const recordDate = record.attendanceDate || record.date;
-
-      if (!recordDate) return false;
-
-      return String(recordDate).slice(0, 10) === dateString;
-    });
+    return records.find((record) => extractRecordIsoDate(record) === dateString);
   };
 
   const getStatusClass = (record) => {
@@ -80,16 +88,19 @@ const AttendanceHistory = ({
     return "present";
   };
 
+  const canGoNextMonth = activeMonth < effectiveMaxMonth;
+
   const goToPreviousMonth = () => {
-    setCalendarDate(new Date(calendarYear, calendarMonth - 1, 1));
+    onSelectMonth?.(shiftMonthString(activeMonth, -1));
   };
 
   const goToNextMonth = () => {
-    setCalendarDate(new Date(calendarYear, calendarMonth + 1, 1));
+    if (!canGoNextMonth) return;
+    const nextMonth = shiftMonthString(activeMonth, 1);
+    if (nextMonth <= effectiveMaxMonth) {
+      onSelectMonth?.(nextMonth);
+    }
   };
-
-  const currentPeriodObj =
-    PERIODS.find((p) => p.value === activePeriod) || PERIODS[0];
 
   const handleExport = () => {
     if (!records.length) return;
@@ -120,10 +131,11 @@ const AttendanceHistory = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `attendance_history_${activePeriod}.csv`);
+    link.setAttribute("download", `attendance_history_${activeMonth}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -133,7 +145,13 @@ const AttendanceHistory = ({
         <div>
           <h2>Attendance History</h2>
           <p>
-            Showing past {currentPeriodObj.label.toLowerCase()} of attendance.
+            {view === "calendar"
+              ? `Showing daily attendance overview for ${selectedMonthLabel}.`
+              : isExplicitMonthSelection
+              ? `Showing all ${records.length} attendance record${records.length === 1 ? "" : "s"} for ${selectedMonthLabel}.`
+              : records.length > 10
+              ? `Showing latest 10 of ${records.length} attendance records for ${selectedMonthLabel}.`
+              : `Showing attendance records for ${selectedMonthLabel}.`}
           </p>
         </div>
 
@@ -168,25 +186,31 @@ const AttendanceHistory = ({
         </div>
       </div>
 
-      {/* PERIOD FILTER */}
+      {/* MONTH FILTER */}
       <div className="attendance-history__filters">
         <div className="attendance-history__date">
           <DatePicker
-            value={selectedDate}
-            onChange={(value) => setSelectedDate(value)}
+            mode="month"
+            value={selectedMonth || ""}
+            maxDate={effectiveMaxMonth}
+            onChange={(value) => {
+              onSelectMonth?.(value || "");
+            }}
+            placeholder="Select month"
           />
         </div>
 
-        {PERIODS.map((item) => (
+        {isExplicitMonthSelection && (
           <button
             type="button"
-            key={item.value}
-            className={activePeriod === item.value ? "active" : ""}
-            onClick={() => onSelectPeriod?.(item.value)}
+            className="attendance-history__clear"
+            onClick={() => onSelectMonth?.("")}
+            title="Reset to default current month view (latest 10 records)"
           >
-            {item.label}
+            <FiX />
+            Reset
           </button>
-        ))}
+        )}
       </div>
 
       {/* TABLE VIEW */}
@@ -219,7 +243,7 @@ const AttendanceHistory = ({
                     Loading attendance records...
                   </td>
                 </tr>
-              ) : records.length === 0 ? (
+              ) : displayedRecords.length === 0 ? (
                 <tr>
                   <td
                     colSpan="7"
@@ -229,11 +253,11 @@ const AttendanceHistory = ({
                       color: "var(--color-text-muted)",
                     }}
                   >
-                    No attendance records found for this period.
+                    No attendance records found for {selectedMonthLabel}.
                   </td>
                 </tr>
               ) : (
-                records.map((record) => {
+                displayedRecords.map((record) => {
                   const statusKey = (record.status || "present").toLowerCase();
 
                   return (
@@ -318,13 +342,14 @@ const AttendanceHistory = ({
                 <FiChevronLeft />
               </button>
 
-              <button type="button" onClick={() => setCalendarDate(new Date())}>
-                Today
+              <button type="button" onClick={() => onSelectMonth?.("")}>
+                This Month
               </button>
 
               <button
                 type="button"
                 onClick={goToNextMonth}
+                disabled={!canGoNextMonth}
                 aria-label="Next month"
               >
                 <FiChevronRight />
@@ -368,8 +393,6 @@ const AttendanceHistory = ({
                     record ? `attendance-calendar__day--${statusClass}` : ""
                   }`}
                   onClick={() => {
-                    setSelectedDate(dateString);
-
                     if (record?.id) {
                       onViewDetails?.(record);
                     }

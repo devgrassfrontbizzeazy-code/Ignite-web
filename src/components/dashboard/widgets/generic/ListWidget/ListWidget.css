@@ -1,5 +1,5 @@
 .list-widget {
-  height: auto;
+  height: 100%;
 }
 
 .list-widget__list {
@@ -24,35 +24,46 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 70px;
+  min-height: 64px;
   padding: 12px;
-  color: #7a8694;
-  font-size: 11px;
+  color: #6b7280;
+  font-size: 12px;
   font-weight: 500;
   text-align: center;
 }
 
+@container (min-width: 560px) {
+  .list-widget__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
+  .list-widget__item {
+    border-right: 1px solid color-mix(in srgb, var(--widget-accent) 12%, #eef1f3);
+  }
+
+  .list-widget__item:nth-child(2n) {
+    border-right: none;
+  }
+}
 
 /* Upcoming Holidays */
 .upcoming-holiday-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 12px;
-  min-height: 58px;
+  padding: 9px 12px;
+  min-height: 46px;
   box-sizing: border-box;
 }
 
 .upcoming-holiday-item__icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-
   display: flex;
   align-items: center;
   justify-content: center;
-
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--widget-accent) 18%, transparent);
   background: color-mix(in srgb, var(--widget-accent) 12%, #ffffff);
@@ -62,32 +73,33 @@
 .upcoming-holiday-item__info {
   min-width: 0;
   flex: 1;
-
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .upcoming-holiday-item__info strong {
   overflow: hidden;
   color: var(--widget-accent-dark);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .upcoming-holiday-item__info span {
-  color: #8b96a3;
-  font-size: 9px;
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 10.5px;
   font-weight: 500;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .upcoming-holiday-item__date {
   flex-shrink: 0;
-
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -96,27 +108,26 @@
 
 .upcoming-holiday-item__date strong {
   color: var(--widget-accent-dark);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 10.5px;
+  font-weight: 600;
   line-height: 1.2;
 }
 
 .upcoming-holiday-item__date span {
-  color: #0891b2;
-  font-size: 9px;
-  font-weight: 700;
+  color: var(--widget-accent);
+  font-size: 10.5px;
+  font-weight: 600;
   line-height: 1.2;
 }
 
 /* Applied Leave */
-
 .applied-leave-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 58px;
-  padding: 11px 12px;
+  min-height: 46px;
+  padding: 9px 12px;
   box-sizing: border-box;
 }
 
@@ -125,24 +136,27 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .applied-leave-item__info strong {
   overflow: hidden;
   color: var(--widget-accent-dark);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .applied-leave-item__info span {
-  color: #8b96a3;
-  font-size: 9px;
+  overflow: hidden;
+  color: #6b7280;
+  font-size: 10.5px;
   font-weight: 500;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .applied-leave-item__meta {
@@ -150,46 +164,45 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 3px;
 }
 
 .applied-leave-item__duration {
-  color: #68727b;
-  font-size: 9px;
+  color: #6b7280;
+  font-size: 10px;
   font-weight: 600;
   line-height: 1.2;
 }
 
 .applied-leave-item__status {
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 999px;
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
 }
 
 .applied-leave-item__status--pending {
-  background: #fff7e6;
-  color: #a66a00;
+  background: #fbf3dd;
+  color: #9a7414;
 }
 
 .applied-leave-item__status--approved {
-  background: #e9f8f3;
+  background: #e4f6f1;
   color: #087f64;
 }
 
 .applied-leave-item__status--rejected {
-  background: #fdeeee;
-  color: #c0392b;
+  background: #fdecea;
+  color: #c4423a;
 }
 
 .applied-leave-item__status--cancelled {
-  background: #f1f3f4;
-  color: #68727b;
+  background: #eef1f4;
+  color: #5b6672;
 }
 
-
-/*Employee*/
+/* Employee */
 .employee-distribution-item {
   padding: 9px 10px;
   margin-bottom: 5px;
@@ -234,8 +247,6 @@
   font-weight: 700;
 }
 
-/* ---------------- Department ---------------- */
-
 .employee-distribution-item--department {
   background: #f7fcfb;
 }
@@ -245,23 +256,18 @@
   background: #f2faf7;
 }
 
-.employee-distribution-item--department
-  .employee-distribution-item__count {
+.employee-distribution-item--department .employee-distribution-item__count {
   background: #e3f5ef;
   color: #0f3d3e;
 }
 
-.employee-distribution-item--department
-  .employee-distribution-item__bar {
+.employee-distribution-item--department .employee-distribution-item__bar {
   background: #e5f1ee;
 }
 
-.employee-distribution-item--department
-  .employee-distribution-item__bar-fill {
+.employee-distribution-item--department .employee-distribution-item__bar-fill {
   background: #0ba37f;
 }
-
-/* ---------------- Designation ---------------- */
 
 .employee-distribution-item--designation {
   background: #fffdf7;
@@ -272,23 +278,18 @@
   background: #fffcf2;
 }
 
-.employee-distribution-item--designation
-  .employee-distribution-item__count {
+.employee-distribution-item--designation .employee-distribution-item__count {
   background: #f8efd3;
   color: #8a6b16;
 }
 
-.employee-distribution-item--designation
-  .employee-distribution-item__bar {
+.employee-distribution-item--designation .employee-distribution-item__bar {
   background: #f3ecd9;
 }
 
-.employee-distribution-item--designation
-  .employee-distribution-item__bar-fill {
+.employee-distribution-item--designation .employee-distribution-item__bar-fill {
   background: #d4af37;
 }
-
-/* ---------------- Shared bar ---------------- */
 
 .employee-distribution-item__bar {
   width: 100%;
@@ -301,4 +302,17 @@
   height: 100%;
   border-radius: inherit;
   transition: width 0.25s ease;
+}
+
+@container (max-width: 300px) {
+  .upcoming-holiday-item,
+  .applied-leave-item {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .upcoming-holiday-item__icon {
+    width: 28px;
+    height: 28px;
+  }
 }

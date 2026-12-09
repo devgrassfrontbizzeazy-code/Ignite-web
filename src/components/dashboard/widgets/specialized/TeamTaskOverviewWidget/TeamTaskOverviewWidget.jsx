@@ -108,13 +108,9 @@ const TeamTaskOverviewWidget = ({ data, loading }) => {
                 </div>
 
                 <div className="team-task-overview__team-footer">
-                  <span>
-                    {team.completed} completed
-                  </span>
+                  <span>{team.completed} completed</span>
 
-                  <span>
-                    {team.percentage}%
-                  </span>
+                  <span>{team.percentage}%</span>
                 </div>
               </div>
             ))}

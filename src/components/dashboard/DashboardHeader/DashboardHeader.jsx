@@ -36,7 +36,7 @@ const DashboardHeader = () => {
     <header className="dashboard-header">
       <div className="dashboard-header__content">
         <h1 className="dashboard-header__title">
-          {getGreeting()}, {firstName}! 
+          {getGreeting()}, {firstName}!
         </h1>
 
         <p className="dashboard-header__subtitle">

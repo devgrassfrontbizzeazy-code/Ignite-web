@@ -694,7 +694,15 @@ export default function Sidebar({
      Profile menu
      ------------------------------------------------------------------------ */
 
+  const profileFooterRef = useRef(null);
+
+  const supportsHover = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+
   const openProfileMenu = () => {
+    if (!supportsHover()) return;
+
     if (profileCloseTimeout.current) {
       clearTimeout(profileCloseTimeout.current);
       profileCloseTimeout.current = null;
@@ -704,6 +712,8 @@ export default function Sidebar({
   };
 
   const closeProfileMenu = () => {
+    if (!supportsHover()) return;
+
     if (profileCloseTimeout.current) {
       clearTimeout(profileCloseTimeout.current);
     }
@@ -712,6 +722,24 @@ export default function Sidebar({
       setProfileOpen(false);
     }, 350);
   };
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+
+    const handleOutsidePress = (event) => {
+      if (profileFooterRef.current && !profileFooterRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsidePress);
+    document.addEventListener("touchstart", handleOutsidePress);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsidePress);
+      document.removeEventListener("touchstart", handleOutsidePress);
+    };
+  }, [profileOpen]);
 
   useEffect(() => {
     return () => {
@@ -1244,6 +1272,7 @@ export default function Sidebar({
       {/* Profile Footer */}
 
       <div
+        ref={profileFooterRef}
         className="sidebar__footer"
         onMouseEnter={openProfileMenu}
         onMouseLeave={closeProfileMenu}

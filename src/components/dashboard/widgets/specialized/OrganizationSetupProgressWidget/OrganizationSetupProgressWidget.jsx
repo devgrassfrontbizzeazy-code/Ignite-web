@@ -89,8 +89,9 @@ const OrganizationSetupProgressWidget = ({ data, loading }) => {
               <div className="org-setup-widget__list">
                 {items.map((item) => (
                   <div
-                    className={`org-setup-widget__item ${item.complete ? "is-complete" : "is-pending"
-                      }`}
+                    className={`org-setup-widget__item ${
+                      item.complete ? "is-complete" : "is-pending"
+                    }`}
                     key={item.key || item.label}
                   >
                     <div className="org-setup-widget__item-status">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { FiUsers } from "react-icons/fi";
 
@@ -12,6 +12,15 @@ import EmployeeDetails from "../../components/employees/EmployeeDetails/Employee
 import ConfirmModal from "../../components/common/ConfirmModal/ConfirmModal";
 
 import employeeService from "../../services/employeeService";
+import { getFieldSalesEmployees } from "../../services/api/fieldSalesAPI";
+import {
+  calculateEmployeeStats,
+  excludeFieldSalesEmployees,
+  extractFieldSalesList,
+  getCachedFieldSalesEmployees,
+  getFieldSalesTenantKey,
+  setCachedFieldSalesEmployees,
+} from "../../utils/employeeFilterUtils";
 import {
   canCreateEmployees,
   getCurrentUser,
@@ -49,14 +58,24 @@ const Employees = () => {
     currentUser?.role === "OWNER" ||
     currentUser?.role_code === "OWNER" ||
     currentUser?.is_owner === true;
+  const tenantKey = getFieldSalesTenantKey(currentUser);
+
   /*
-   * EMPLOYEE DATA
+   * EMPLOYEE DATA (strictly HRMS workspace, excluding Field Sales)
    */
   const [employees, setEmployees] = useState(() => {
     const cached = employeeService.getCached();
-    return Array.isArray(cached) ? cached : [];
+    const cachedFieldSales = getCachedFieldSalesEmployees(tenantKey);
+    if (!Array.isArray(cached) || cachedFieldSales === null) {
+      return [];
+    }
+    return excludeFieldSalesEmployees(cached, cachedFieldSales);
   });
-  const [loading, setLoading] = useState(() => !Boolean(employeeService.getCached()));
+  const [loading, setLoading] = useState(() => {
+    const cached = employeeService.getCached();
+    const cachedFieldSales = getCachedFieldSalesEmployees(tenantKey);
+    return !Array.isArray(cached) || cachedFieldSales === null;
+  });
 
   /*
    * SEARCH & FILTERS
@@ -88,32 +107,75 @@ const Employees = () => {
     onConfirm: null,
   });
 
+  const loadRequestIdRef = useRef(0);
+  const hasLoadedOnceRef = useRef(
+    Array.isArray(employeeService.getCached()) &&
+      getCachedFieldSalesEmployees(tenantKey) !== null,
+  );
+
   /*
    * LOAD EMPLOYEES FROM API
    */
   const loadEmployees = async (isManualRefresh = false) => {
+    const requestId = ++loadRequestIdRef.current;
+    const activeTenantKey = getFieldSalesTenantKey(currentUser);
+    const cachedFieldSales = getCachedFieldSalesEmployees(activeTenantKey);
+
     try {
-      if (isManualRefresh || employees.length === 0) {
+      if (
+        isManualRefresh ||
+        !hasLoadedOnceRef.current ||
+        (employees.length === 0 && cachedFieldSales === null)
+      ) {
         setLoading(true);
       }
 
-      const data = await employeeService.getAll();
+      const [data, fsResponse] = await Promise.all([
+        employeeService.getAll(),
+        getFieldSalesEmployees().catch(() => null),
+      ]);
 
-      setEmployees(Array.isArray(data) ? data : []);
+      if (requestId !== loadRequestIdRef.current) return;
+
+      const rawEmployees = Array.isArray(data) ? data : [];
+      let fieldSalesList = [];
+
+      if (fsResponse !== null) {
+        fieldSalesList = extractFieldSalesList(fsResponse);
+        setCachedFieldSalesEmployees(activeTenantKey, fieldSalesList);
+      } else if (Array.isArray(cachedFieldSales)) {
+        fieldSalesList = cachedFieldSales;
+      }
+
+      hasLoadedOnceRef.current = true;
+      setEmployees(excludeFieldSalesEmployees(rawEmployees, fieldSalesList));
     } catch (error) {
+      if (requestId !== loadRequestIdRef.current) return;
+
       console.error("Failed to load employees:", error);
 
       setEmployees([]);
 
       showNotification("error", "Failed to load employees from server.");
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadEmployees();
-  }, []);
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        loadEmployees();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantKey]);
 
   /*
    * FILTER CHANGE HANDLER
@@ -172,24 +234,7 @@ const Employees = () => {
   /*
    * CALCULATE STATS
    */
-  const stats = useMemo(() => {
-    const total = employees.length;
-    const active = employees.filter(
-      (e) => String(e.employment_status || "").trim().toLowerCase() === "active",
-    ).length;
-    const inactive = employees.filter(
-      (e) => String(e.employment_status || "").trim().toLowerCase() === "inactive",
-    ).length;
-    const contract = employees.filter(
-      (e) => String(e.employment_type || "").trim().toLowerCase() === "contract",
-    ).length;
-    const pending = employees.filter(
-      (e) =>
-        e.invitation_status === "PENDING" || e.invitation_status === "SENT",
-    ).length;
-
-    return { total, active, inactive, contract, pending };
-  }, [employees]);
+  const stats = useMemo(() => calculateEmployeeStats(employees), [employees]);
 
   /*
    * VIEW DETAILS

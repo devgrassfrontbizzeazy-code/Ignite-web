@@ -38,7 +38,7 @@ const ActionWidget = ({
               >
                 {Icon && (
                   <span className="action-widget__icon">
-                    <Icon size={16} />
+                    <Icon size={15} />
                   </span>
                 )}
 

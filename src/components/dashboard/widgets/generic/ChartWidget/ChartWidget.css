@@ -1,29 +1,42 @@
 .chart-widget {
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
 .chart-widget__description {
-  margin: -6px 0 12px;
-  color: #5a6e75;
+  margin: -4px 0 8px;
+  color: #6b7280;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 1.4;
 }
 
 .chart-widget__chart {
   width: 100%;
-  height: 200px;
-  margin-top: 4px;
+  min-width: 0;
+  height: 165px;
+  overflow: hidden;
+  font-family: var(--font-family-base, "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+}
+
+.chart-widget__chart text {
+  font-family: var(--font-family-base, "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+}
+
+@media (max-width: 480px) {
+  .chart-widget__chart {
+    height: 155px;
+  }
 }
 
 .chart-widget__empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 180px;
-  color: #7a8694;
+  height: 130px;
+  color: #6b7280;
   font-size: 12px;
   font-weight: 500;
 }

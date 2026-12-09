@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
-import { FiCalendar, FiCheckCircle, FiAlertCircle } from "react-icons/fi";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { FiCalendar } from "react-icons/fi";
 
 import AttendanceActionCard from "../../components/attendance/AttendanceActionCard/AttendanceActionCard";
 import TodayPunchLog from "../../components/attendance/TodayPunchLog/TodayPunchLog";
@@ -15,11 +15,16 @@ import IgniteLoader from "../../components/common/IgniteLoader/IgniteLoader";
 import {
   canApproveAttendance,
   canViewEmployeeAttendance,
-  canViewOwnAttendance,
-  isFieldSalesManager,
 } from "../../utils/permissionUtils";
 import { attendanceAPI } from "../../services/api/attendanceAPI";
 import { useNotification } from "../../context/NotificationContext";
+import {
+  calculateMonthlyAttendanceStats,
+  filterAttendanceRecordsByMonth,
+  getCurrentMonthString,
+  getHistoryRangeForMonth,
+  getLocalTodayString,
+} from "../../utils/attendanceUtils";
 import "./Attendance.css";
 
 const getDeviceGpsPayload = () => {
@@ -74,12 +79,6 @@ const Attendance = () => {
     ? user.permissions
     : [];
 
-  const isManager =
-    user.is_manager === true ||
-    rawRole === "MANAGER" ||
-    rawRole === "FIELD SALES MANAGER" ||
-    isFieldSalesManager(user);
-
   const canViewEmployees =
     isAdminOrOwner ||
     userPermissions.includes("*") ||
@@ -115,11 +114,22 @@ const Attendance = () => {
   const [todayData, setTodayData] = useState(null);
   const [loadingToday, setLoadingToday] = useState(true);
 
-  // History & stats state
+  // History & monthly stats state
+  // Empty selectedMonth = default ongoing-month view (latest 10 table rows);
+  // non-empty YYYY-MM = explicit month selection (all rows of that month).
+  // Use backend business date (4:00 AM boundary) when resolved so midnight-03:59 AM on the 1st aligns with backend.
+  const currentMonth = todayData?.attendanceDate?.slice(0, 7) || getCurrentMonthString();
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const effectiveMonth = selectedMonth || currentMonth;
   const [historyRecords, setHistoryRecords] = useState([]);
-  const [statsData, setStatsData] = useState([]);
-  const [activePeriod, setActivePeriod] = useState("15d");
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const latestHistoryRequestRef = useRef(0);
+  const todayBusinessDateRef = useRef(null);
+
+  const statsData = useMemo(
+    () => calculateMonthlyAttendanceStats(historyRecords),
+    [historyRecords]
+  );
 
   // Action loading state
   const [actionLoading, setActionLoading] = useState(false);
@@ -154,8 +164,8 @@ const Attendance = () => {
       const res = await attendanceAPI.getTodayAttendance();
       if (res?.data) {
         setTodayData(res.data);
-        if (res.data.stats && Array.isArray(res.data.stats) && res.data.stats.length > 0) {
-          setStatsData(res.data.stats);
+        if (res.data.attendanceDate) {
+          todayBusinessDateRef.current = res.data.attendanceDate;
         }
       }
     } catch (err) {
@@ -165,36 +175,72 @@ const Attendance = () => {
     } finally {
       setLoadingToday(false);
     }
-  }, []);
+  }, [showToast]);
 
-  // Fetch attendance history & statistics
-  const fetchHistory = useCallback(async (period = "15d") => {
+  // Fetch attendance history & filter strictly to selected calendar month
+  const fetchHistory = useCallback(async (monthStr) => {
+    const targetMonth = monthStr || getCurrentMonthString();
+    const requestId = ++latestHistoryRequestRef.current;
+
     try {
       setLoadingHistory(true);
-      const res = await attendanceAPI.getAttendanceHistory(period);
-      if (res?.data) {
-        setHistoryRecords(res.data);
+      const refToday = todayBusinessDateRef.current || getLocalTodayString();
+      const range = getHistoryRangeForMonth(targetMonth, refToday);
+      const res = await attendanceAPI.getAttendanceHistory(range);
+
+      if (requestId !== latestHistoryRequestRef.current) {
+        return;
       }
-      if (res?.stats) {
-        setStatsData(res.stats);
-      }
+
+      const rawRecords = Array.isArray(res?.data) ? res.data : [];
+      const monthFiltered = filterAttendanceRecordsByMonth(
+        rawRecords,
+        targetMonth,
+        todayBusinessDateRef.current || getLocalTodayString()
+      );
+      setHistoryRecords(monthFiltered);
     } catch (err) {
-      console.error("Failed to fetch attendance history", err);
+      if (requestId === latestHistoryRequestRef.current) {
+        console.error("Failed to fetch attendance history", err);
+        setHistoryRecords([]);
+      }
     } finally {
-      setLoadingHistory(false);
+      if (requestId === latestHistoryRequestRef.current) {
+        setLoadingHistory(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchTodayAttendance();
-    fetchHistory(activePeriod);
-  }, [fetchTodayAttendance, fetchHistory, activePeriod]);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        fetchTodayAttendance();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchTodayAttendance]);
 
-  // Handle period switch
-  const handleSelectPeriod = (period) => {
-    setActivePeriod(period);
-    fetchHistory(period);
-  };
+  useEffect(() => {
+    if (loadingToday) return undefined;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        fetchHistory(effectiveMonth);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchHistory, effectiveMonth, loadingToday]);
+
+  // Handle month selection or reset to default view without duplicate API calls
+  const handleSelectMonth = useCallback((month) => {
+    const next = month || "";
+    setSelectedMonth((prev) => (prev === next ? prev : next));
+  }, []);
 
   if (loadingToday) {
     return <IgniteLoader text="Loading attendance..." />;
@@ -228,7 +274,7 @@ const Attendance = () => {
       window.dispatchEvent(new CustomEvent("ignite:attendance-sync"));
       showToast(res?.message || "Work session started successfully!", "success");
       setConfirmModal((prev) => ({ ...prev, open: false }));
-      fetchHistory(activePeriod);
+      fetchHistory(effectiveMonth);
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to punch in. Please try again.";
       showToast(msg, "error");
@@ -259,7 +305,7 @@ const Attendance = () => {
       }
       showToast(res?.message || "Break started. Enjoy your break!", "success");
       setConfirmModal((prev) => ({ ...prev, open: false }));
-      fetchHistory(activePeriod);
+      fetchHistory(effectiveMonth);
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to start break.";
       showToast(msg, "error");
@@ -290,7 +336,7 @@ const Attendance = () => {
       }
       showToast(res?.message || "Break ended. Resumed working session.", "success");
       setConfirmModal((prev) => ({ ...prev, open: false }));
-      fetchHistory(activePeriod);
+      fetchHistory(effectiveMonth);
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to end break.";
       showToast(msg, "error");
@@ -332,7 +378,7 @@ const Attendance = () => {
         "success"
       );
       setConfirmModal((prev) => ({ ...prev, open: false }));
-      fetchHistory(activePeriod);
+      fetchHistory(effectiveMonth);
     } catch (err) {
       const msg = err.response?.data?.message || "Failed to punch out.";
       showToast(msg, "error");
@@ -464,8 +510,10 @@ const Attendance = () => {
           {/* HISTORY TABLE & CALENDAR */}
           <AttendanceHistory
             records={historyRecords}
-            activePeriod={activePeriod}
-            onSelectPeriod={handleSelectPeriod}
+            selectedMonth={selectedMonth}
+            effectiveMonth={effectiveMonth}
+            maxMonth={todayData?.attendanceDate?.slice(0, 7) || currentMonth}
+            onSelectMonth={handleSelectMonth}
             onViewDetails={handleOpenDetails}
             loading={loadingHistory}
           />
@@ -488,6 +536,7 @@ const Attendance = () => {
           onPendingCountChange={setPendingCount}
           onRefreshParent={() => {
             fetchTodayAttendance();
+            fetchHistory(effectiveMonth);
           }}
         />
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import Button from "../../components/common/Button/Button";
+import IgniteLoader from "../../components/common/IgniteLoader/IgniteLoader";
 import PageHeader from "../../components/common/PageHeader/PageHeader";
 import StatCard from "../../components/common/StatCard/StatCard";
 import HolidayTable from "../../components/holidays/HolidayTable/HolidayTable";
@@ -79,6 +80,7 @@ const Holidays = () => {
     return [];
   });
   const [loading, setLoading] = useState(() => !hasCachedApiData("/holidays/", { year: 2026 }));
+  const [importing, setImporting] = useState(false);
 
   const [selectedYear, setSelectedYear] = useState(2026);
   const [selectedType, setSelectedType] = useState("All Types");
@@ -101,35 +103,65 @@ const Holidays = () => {
     return [currentYear - 1, currentYear, currentYear + 1];
   }, []);
 
-  const fetchHolidays = async (isManualRefresh = false) => {
-    try {
-      if (isManualRefresh || holidays.length === 0) {
-        setLoading(true);
+  const latestFetchRequestRef = useRef(0);
+
+  const fetchHolidays = useCallback(
+    async (isManualRefresh = false, targetYear = selectedYear) => {
+      const requestId = ++latestFetchRequestRef.current;
+      try {
+        if (isManualRefresh || !hasCachedApiData("/holidays/", { year: targetYear })) {
+          setLoading(true);
+        }
+
+        const response = await holidayAPI.getHolidays({
+          year: targetYear,
+        });
+
+        if (requestId !== latestFetchRequestRef.current) return;
+
+        const holidayData = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.data)
+            ? response.data
+            : [];
+
+        setHolidays(holidayData.map(normalizeHoliday));
+      } catch (error) {
+        if (requestId !== latestFetchRequestRef.current) return;
+        console.error("Failed to fetch holidays:", error);
+        notify.error("Failed to load holidays. Please try again.");
+        setHolidays([]);
+      } finally {
+        if (requestId === latestFetchRequestRef.current) {
+          setLoading(false);
+        }
       }
-
-      const response = await holidayAPI.getHolidays({
-        year: selectedYear,
-      });
-
-      const holidayData = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.data)
-          ? response.data
-          : [];
-
-      setHolidays(holidayData.map(normalizeHoliday));
-    } catch (error) {
-      console.error("Failed to fetch holidays:", error);
-      notify.error("Failed to load holidays. Please try again.");
-      setHolidays([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [selectedYear, notify],
+  );
 
   useEffect(() => {
-    fetchHolidays();
-  }, [selectedYear]);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        const hasCachedYear = hasCachedApiData("/holidays/", { year: selectedYear });
+        if (hasCachedYear) {
+          const cached = getCachedApiData("/holidays/", { year: selectedYear });
+          const holidayData = Array.isArray(cached)
+            ? cached
+            : Array.isArray(cached?.data)
+              ? cached.data
+              : [];
+          setHolidays(holidayData.map(normalizeHoliday));
+          setLoading(false);
+        }
+        fetchHolidays(!hasCachedYear, selectedYear);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchHolidays, selectedYear]);
 
   const holidayTypes = useMemo(() => {
     return [
@@ -357,6 +389,7 @@ const Holidays = () => {
 
   const handleImport = async (importedHolidays) => {
     if (
+      importing ||
       !Array.isArray(importedHolidays) ||
       !importedHolidays.length
     ) {
@@ -364,7 +397,7 @@ const Holidays = () => {
     }
 
     try {
-      setLoading(true);
+      setImporting(true);
 
       await Promise.all(
         importedHolidays.map((holiday) =>
@@ -383,7 +416,7 @@ const Holidays = () => {
       );
 
       setShowImport(false);
-      await fetchHolidays();
+      await fetchHolidays(false);
 
       setSearchTerm("");
       setSelectedType("All Types");
@@ -401,7 +434,7 @@ const Holidays = () => {
         "Failed to import holidays. Please try again.",
       );
     } finally {
-      setLoading(false);
+      setImporting(false);
     }
   };
 
@@ -410,6 +443,10 @@ const Holidays = () => {
     setSearchTerm("");
     setSelectedType("All Types");
   };
+
+  if (loading) {
+    return <IgniteLoader text="Loading holidays..." />;
+  }
 
   return (
     <div className="holidays-page">
@@ -580,11 +617,7 @@ const Holidays = () => {
           </div>
         </div>
 
-        {loading ? (
-          <div className="holidays-loading">
-            Loading holidays...
-          </div>
-        ) : viewMode === "list" ? (
+        {viewMode === "list" ? (
           <HolidayTable
             holidays={filteredHolidays.map(
               (holiday) => ({

@@ -149,27 +149,47 @@ const AttendanceActionWidget = ({ data, loading }) => {
       className="attendance-action-widget"
     >
       <div className="attendance-action">
-        {/* Check-in Time */}
-        <div className="attendance-action__time-block">
-          <div className="attendance-action__time-label">Checked In</div>
-          <div className="attendance-action__time-value">
-            {attendance?.checkInTimeFormatted || "--:--"}
-          </div>
-        </div>
-
-        {/* Working Time Donut */}
-        <div className="attendance-action__progress-area">
-          <div
-            className="attendance-action__donut"
-            style={{
-              "--attendance-progress": `${progressPercentage}%`,
-            }}
-          >
-            <div className="attendance-action__donut-inner">
-              <Clock3 size={20} />
-              <strong>{formatWorkingTime(workingDuration)}</strong>
-              <span>Worked</span>
+        <div className="attendance-action__main">
+          {/* Working Time Donut */}
+          <div className="attendance-action__progress-area">
+            <div
+              className="attendance-action__donut"
+              style={{
+                "--attendance-progress": `${progressPercentage}%`,
+              }}
+            >
+              <div className="attendance-action__donut-inner">
+                <Clock3 size={14} />
+                <strong>{formatWorkingTime(workingDuration)}</strong>
+                <span>Worked</span>
+              </div>
             </div>
+          </div>
+
+          {/* Check-in & Shift / Check-out */}
+          <div className="attendance-action__times">
+            <div className="attendance-action__time-block">
+              <span className="attendance-action__time-label">Checked In</span>
+              <span className="attendance-action__time-value">
+                {attendance?.checkInTimeFormatted || "--:--"}
+              </span>
+            </div>
+
+            {isCompleted && attendance?.checkOutTimeFormatted ? (
+              <div className="attendance-action__time-block">
+                <span className="attendance-action__time-label">Checked Out</span>
+                <span className="attendance-action__time-value">
+                  {attendance.checkOutTimeFormatted}
+                </span>
+              </div>
+            ) : attendance?.shift?.shiftStart && attendance?.shift?.shiftEnd ? (
+              <div className="attendance-action__time-block">
+                <span className="attendance-action__time-label">Shift</span>
+                <span className="attendance-action__time-value">
+                  {attendance.shift.shiftStart} – {attendance.shift.shiftEnd}
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -182,19 +202,9 @@ const AttendanceActionWidget = ({ data, loading }) => {
           disabled={buttonLoading || isCompleted}
           onClick={handleAttendanceAction}
         >
-          <ButtonIcon size={18} />
+          <ButtonIcon size={15} />
           <span>{buttonLabel}</span>
         </button>
-
-        {/* Check-out Time (Only when checked out) */}
-        {isCompleted && attendance?.checkOutTimeFormatted && (
-          <div className="attendance-action__time-block">
-            <div className="attendance-action__time-label">Checked Out</div>
-            <div className="attendance-action__time-value">
-              {attendance.checkOutTimeFormatted}
-            </div>
-          </div>
-        )}
       </div>
     </DashboardWidget>
   );

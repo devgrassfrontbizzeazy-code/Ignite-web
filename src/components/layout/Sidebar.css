@@ -14,7 +14,8 @@
 
   width: var(--sidebar-current-width);
   height: 100vh;
-  min-height: 100vh;
+  height: 100dvh;
+  min-height: 0;
 
   flex-shrink: 0;
 
@@ -154,6 +155,7 @@
 
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
@@ -539,11 +541,11 @@
 
   flex-shrink: 0;
 
-  padding: 10px 12px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
 
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 
-  background: rgba(0, 0, 0, 0.07);
+  background: #0d3637;
 }
 
 
@@ -832,7 +834,7 @@
    -------------------------------------------------------------------------- */
 
 .sidebar--collapsed .sidebar__footer {
-  padding: 9px 7px;
+  padding: 9px 7px calc(9px + env(safe-area-inset-bottom, 0px));
 }
 
 .sidebar--collapsed .sidebar__profile {
@@ -847,10 +849,13 @@
 }
 
 .sidebar--collapsed .sidebar__profile-menu {
-  left: 4px;
+  position: fixed;
+  left: calc(var(--sidebar-current-width) + 8px);
   right: auto;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 
   width: 205px;
+  z-index: 1200;
 }
 
 
@@ -967,8 +972,10 @@
   }
 
   .sidebar--collapsed:hover .sidebar__profile-menu {
+    position: absolute;
     left: 0;
     right: 0;
+    bottom: calc(100% + 7px);
 
     width: auto;
   }
@@ -995,6 +1002,9 @@
     --sidebar-current-width: 64px;
     position: sticky;
     top: 0;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
     box-shadow: none;
   }
 
@@ -1006,13 +1016,14 @@
     bottom: 0 !important;
     width: 280px !important;
     max-width: 85vw !important;
-    height: 100vh !important;
+    height: 100% !important;
     height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
     z-index: 1000 !important;
     box-shadow: 6px 0 32px rgba(0, 0, 0, 0.45) !important;
     background: #0f3d3e !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
+    overflow: hidden !important;
     animation: slideInSidebarDrawer 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 

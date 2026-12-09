@@ -1,12 +1,18 @@
 import {
   FiActivity,
-  FiAlertCircle,
   FiClock,
   FiCheckCircle,
   FiXCircle,
 } from "react-icons/fi";
 
 import "./AttendanceStats.css";
+
+const HOURS_STAT_CONFIG = {
+  className: "attendance-stat-card--hours",
+  icon: FiClock,
+  defaultValue: "0h 00m",
+  defaultDescription: "Avg 0h 00m / day",
+};
 
 const STAT_CONFIG = {
   "Attendance Rate": {
@@ -28,18 +34,8 @@ const STAT_CONFIG = {
     defaultValue: "0",
     defaultDescription: "0 unplanned absences",
   },
-  "Late Arrivals": {
-    className: "attendance-stat-card--late",
-    icon: FiAlertCircle,
-    defaultValue: "0",
-    defaultDescription: "On time",
-  },
-  "Working Hours": {
-    className: "attendance-stat-card--hours",
-    icon: FiClock,
-    defaultValue: "0h 00m",
-    defaultDescription: "Avg 0h 00m / day",
-  },
+  "Total Working Hours": HOURS_STAT_CONFIG,
+  "Working Hours": HOURS_STAT_CONFIG,
 };
 
 const DEFAULT_STATS = [
@@ -60,22 +56,20 @@ const DEFAULT_STATS = [
     description: "0 unplanned absences",
   },
   {
-    label: "Late Arrivals",
-    value: "0",
-    description: "On time",
-  },
-  {
-    label: "Working Hours",
+    label: "Total Working Hours",
     value: "0h 00m",
     description: "Avg 0h 00m / day",
   },
 ];
 
 const AttendanceStats = ({ stats = [] }) => {
-  // If stats is provided and has items with non-empty values, use them, otherwise use standard defaults
+  const filteredStats = Array.isArray(stats)
+    ? stats.filter((stat) => stat?.label !== "Late Arrivals")
+    : [];
+
   const displayStats =
-    Array.isArray(stats) && stats.length === 5
-      ? stats
+    filteredStats.length === 4
+      ? filteredStats
       : DEFAULT_STATS;
 
   return (

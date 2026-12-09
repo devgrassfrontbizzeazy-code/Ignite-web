@@ -65,43 +65,48 @@
 .attendance-history__filters {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 22px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.attendance-history__filters button {
-  min-height: 36px;
-  padding: 0 13px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg-surface);
-  color: var(--color-text-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: var(--font-weight-semibold);
-  cursor: pointer;
-}
-
-.attendance-history__filters {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 22px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--color-border);
 }
 
 .attendance-history__date {
-  width: 180px;
+  width: 210px;
   flex-shrink: 0;
 }
 
-.attendance-history__filters button.active {
+.attendance-history__date .date-picker__trigger {
+  min-height: 40px;
+  border-radius: 10px;
+  background: var(--color-bg-page);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.attendance-history__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-surface);
+  color: var(--color-text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.attendance-history__clear:hover {
   border-color: var(--ignite-deep-teal);
-  background: var(--ignite-deep-teal);
-  color: var(--ignite-white);
+  color: var(--ignite-deep-teal);
+  background: var(--ignite-teal-050);
 }
 
 /* =========================
@@ -279,9 +284,14 @@
   padding: 0 12px;
 }
 
-.attendance-calendar__navigation button:hover {
+.attendance-calendar__navigation button:hover:not(:disabled) {
   border-color: var(--ignite-deep-teal);
   color: var(--ignite-deep-teal);
+}
+
+.attendance-calendar__navigation button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .attendance-calendar__weekdays {

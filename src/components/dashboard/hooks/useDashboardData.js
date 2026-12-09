@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import attendanceAPI from "../../../services/api/attendanceAPI";
 import leaveApplicationAPI from "../../../services/api/leaveApplicationAPI";
@@ -23,6 +23,7 @@ import {
 
 import { useOrganization } from "../../../context/OrganizationContext/OrganizationContext";
 import { calculateOrganizationSetupProgress } from "../../../utils/setupProgressUtils";
+import { filterEmployeeTeamTasks } from "../../../utils/teamTaskWidgetUtils";
 
 const getArrayData = (response) => {
     if (Array.isArray(response)) {
@@ -73,7 +74,6 @@ const useDashboardData = () => {
         teams,
         tasks: teamTasks,
         workManagementAccess,
-        loading: contextLoading,
         employees: contextEmployees,
     } = useTeamsTasks();
 
@@ -121,8 +121,6 @@ const useDashboardData = () => {
     const [attendanceActionLoading, setAttendanceActionLoading] =
         useState(false);
     const [error, setError] = useState(null);
-
-    const hasFetchedRef = useRef(false);
 
     const refreshAttendance = useCallback(async () => {
         const response =
@@ -447,10 +445,11 @@ const useDashboardData = () => {
         () =>
             workManagementAccess?.isAdminOrHr
                 ? teamTasks
-                : teamTasks.filter((task) =>
-                    userTeamIds.has(String(task.teamId))
-                ),
-        [workManagementAccess?.isAdminOrHr, teamTasks, userTeamIds]
+                : filterEmployeeTeamTasks(teamTasks, {
+                    employees: contextEmployees,
+                    allowedTeamIds: userTeamIds,
+                }),
+        [workManagementAccess?.isAdminOrHr, teamTasks, contextEmployees, userTeamIds]
     );
 
     const teamAccess = useMemo(

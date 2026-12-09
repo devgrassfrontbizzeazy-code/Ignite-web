@@ -117,7 +117,7 @@ export const dashboardWidgets = [
 
     getProps: (data, actions) => ({
       title: "Quick Actions",
-      columns: 1,
+      columns: 2,
 
       actions: [
         {
