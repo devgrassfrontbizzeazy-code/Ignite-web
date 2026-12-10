@@ -23,6 +23,7 @@ const prefetchRoute = (path) => {
 import "../../styles/global.css";
 import "./Sidebar.css";
 import darkLogo from "../../assets/dark_logo-removebg.png";
+import igniteLogoSymbol from "../../assets/Favicon.png";
 import { getCurrentUser } from "../../services/api/authAPI";
 import { getEmployees } from "../../services/api/employeeAPI";
 import { useTeamsTasks } from "../../context/TeamsTasksContext";
@@ -1086,6 +1087,11 @@ export default function Sidebar({
           }
           aria-expanded={!collapsed}
         >
+          <img
+            src={igniteLogoSymbol}
+            alt="Ignite"
+            className="sidebar__collapsed-logo"
+          />
           <span className="sidebar__toggle-icon">
             <ChevronIcon />
           </span>

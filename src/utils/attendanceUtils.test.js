@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildOptimisticPunchInAttendance,
+  buildOptimisticPunchOutAttendance,
   calculateMonthlyAttendanceStats,
   filterAttendanceRecordsByMonth,
+  formatAttendanceTimeLabel,
   getDisplayedAttendanceRecords,
   getHistoryRangeForMonth,
   getLatestAttendanceRecords,
   getMonthBounds,
+  mergeServerAttendanceData,
 } from "./attendanceUtils.js";
 
 const makePresent = (dateStr, workingSeconds = 8 * 3600, extra = {}) => ({
@@ -314,4 +318,55 @@ test("business-date boundary on 1st of month before 4:00 AM keeps previous month
     filtered.map((r) => r.attendanceDate),
     ["2026-11-30", "2026-11-01", "2026-11-29"].sort((a, b) => b.localeCompare(a))
   );
+});
+
+test("buildOptimisticPunchInAttendance & mergeServerAttendanceData immediately reflect WORKING status and preserve shift", () => {
+  const prev = {
+    attendanceDate: "2026-12-10",
+    status: "NOT_STARTED",
+    checkInAt: null,
+    checkOutAt: null,
+    workingDuration: 0,
+    shift: { shiftStart: "09:30 AM", shiftEnd: "06:30 PM" },
+  };
+  const now = new Date("2026-12-10T04:00:00.000Z");
+  const optimistic = buildOptimisticPunchInAttendance(prev, now);
+
+  assert.equal(optimistic.status, "WORKING");
+  assert.equal(optimistic.checkInAt, now.toISOString());
+  assert.equal(optimistic.checkInTimeFormatted, formatAttendanceTimeLabel(now));
+  assert.equal(optimistic.checkOutAt, null);
+  assert.deepEqual(optimistic.shift, prev.shift);
+
+  const serverResponse = {
+    status: "WORKING",
+    checkInAt: "2026-12-10T04:00:01.000Z",
+    checkOutAt: null,
+    workingDuration: 1,
+  };
+  const synced = mergeServerAttendanceData(prev, serverResponse);
+  assert.equal(synced.status, "WORKING");
+  assert.equal(synced.checkInAt, "2026-12-10T04:00:01.000Z");
+  assert.equal(synced.checkInTimeFormatted, formatAttendanceTimeLabel("2026-12-10T04:00:01.000Z"));
+  assert.deepEqual(synced.shift, prev.shift);
+});
+
+test("buildOptimisticPunchOutAttendance freezes live working duration and marks PENDING_APPROVAL", () => {
+  const prev = {
+    attendanceDate: "2026-12-10",
+    status: "WORKING",
+    checkInAt: "2026-12-10T04:00:00.000Z",
+    checkInTimeFormatted: "09:30 AM",
+    checkOutAt: null,
+    workingDuration: 120,
+    shift: { shiftStart: "09:30 AM", shiftEnd: "06:30 PM" },
+  };
+  const now = new Date("2026-12-10T12:30:00.000Z");
+  const optimistic = buildOptimisticPunchOutAttendance(prev, 28805, now);
+
+  assert.equal(optimistic.status, "PENDING_APPROVAL");
+  assert.equal(optimistic.checkInTimeFormatted, "09:30 AM");
+  assert.equal(optimistic.checkOutAt, now.toISOString());
+  assert.equal(optimistic.checkOutTimeFormatted, formatAttendanceTimeLabel(now));
+  assert.equal(optimistic.workingDuration, 28805);
 });

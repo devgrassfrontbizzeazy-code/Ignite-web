@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import { dashboardWidgets } from "../widgetRegistry";
 
 const getColSpan = (width) => {
@@ -111,62 +112,87 @@ const packWidgetsForGrid = (widgets) => {
   }));
 };
 
+const WidgetSlot = memo(({
+  widget,
+  widgetData,
+  span,
+  mdSpan,
+  loading,
+  onApplyLeave,
+}) => {
+  const WidgetComponent = widget.component;
+
+  const widgetProps =
+    typeof widget.getProps === "function"
+      ? widget.getProps(widgetData, {
+          onApplyLeave,
+        })
+      : {};
+
+  return (
+    <div
+      className={`dashboard-grid__item dashboard-grid__item--span-${span} dashboard-grid__item--md-span-${mdSpan}`}
+      data-widget-key={widget.key}
+      style={{
+        "--col-span": span,
+      }}
+    >
+      <WidgetComponent
+        {...widgetProps}
+        config={widget.config}
+        loading={loading}
+      />
+    </div>
+  );
+});
+
+WidgetSlot.displayName = "WidgetSlot";
+
 const WidgetRenderer = ({
   dashboardData,
   onApplyLeave,
 }) => {
-  const visibleWidgets = dashboardWidgets.filter((widget) => {
-    if (!widget?.enabled || !widget?.component) {
-      return false;
-    }
+  const baseData = dashboardData?.nonAttendanceData || dashboardData;
+  const attendanceData = dashboardData?.attendanceWidgetData || dashboardData;
 
-    /*
-     * Optional widget-level eligibility.
-     *
-     * If a widget defines canShow(), render it only
-     * when the current user satisfies that condition.
-     */
-    if (
-      typeof widget.canShow === "function" &&
-      !widget.canShow(dashboardData)
-    ) {
-      return false;
-    }
+  const packedWidgets = useMemo(() => {
+    const visibleWidgets = dashboardWidgets.filter((widget) => {
+      if (!widget?.enabled || !widget?.component) {
+        return false;
+      }
 
-    return true;
-  });
+      /*
+       * Optional widget-level eligibility.
+       *
+       * If a widget defines canShow(), render it only
+       * when the current user satisfies that condition.
+       */
+      if (
+        typeof widget.canShow === "function" &&
+        !widget.canShow(baseData)
+      ) {
+        return false;
+      }
 
-  const packedWidgets = packWidgetsForGrid(visibleWidgets);
+      return true;
+    });
+
+    return packWidgetsForGrid(visibleWidgets);
+  }, [baseData]);
 
   return (
     <>
-      {packedWidgets.map(({ widget, span, mdSpan }) => {
-        const WidgetComponent = widget.component;
-
-        const widgetProps =
-          typeof widget.getProps === "function"
-            ? widget.getProps(dashboardData, {
-                onApplyLeave,
-              })
-            : {};
-
-        return (
-          <div
-            className={`dashboard-grid__item dashboard-grid__item--span-${span} dashboard-grid__item--md-span-${mdSpan}`}
-            data-widget-key={widget.key}
-            key={widget.key}
-            style={{
-              "--col-span": span,
-            }}
-          >
-            <WidgetComponent
-              {...widgetProps}
-              config={widget.config}
-              loading={dashboardData.loading}
-            />
-          </div>
-        );
-      })}
+      {packedWidgets.map(({ widget, span, mdSpan }) => (
+        <WidgetSlot
+          key={widget.key}
+          widget={widget}
+          widgetData={widget.key === "attendance" ? attendanceData : baseData}
+          span={span}
+          mdSpan={mdSpan}
+          loading={dashboardData.loading}
+          onApplyLeave={onApplyLeave}
+        />
+      ))}
     </>
   );
 };

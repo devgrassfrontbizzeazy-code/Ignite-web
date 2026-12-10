@@ -5,7 +5,10 @@
 
 .holiday-calendar {
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: #ffffff;
+  overflow: hidden;
 }
 
 /* ==========================================================================
@@ -16,15 +19,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 16px;
   padding: 18px 20px;
   border-bottom: 1px solid #edf0f2;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .holiday-calendar-navigation {
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
 }
 
 .holiday-calendar-navigation > button {
@@ -33,6 +39,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
+  flex-shrink: 0;
   padding: 0;
   border: 1px solid #dce3e7;
   border-radius: 7px;
@@ -54,6 +61,20 @@
 .holiday-calendar-month {
   min-width: 150px;
   text-align: center;
+}
+
+.holiday-calendar-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.holiday-calendar-mobile-count {
+  display: none;
+  color: #7b858c;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .holiday-calendar-month h3 {
@@ -96,18 +117,26 @@
 .holiday-calendar-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
   border-bottom: 1px solid #edf0f2;
   background: #fafbfc;
 }
 
 .holiday-calendar-weekdays div {
+  min-width: 0;
   padding: 10px 12px;
+  box-sizing: border-box;
   color: #7b858c;
   font-size: 9px;
   font-weight: 700;
   text-align: right;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.holiday-calendar-weekday-compact {
+  display: none;
 }
 
 /* ==========================================================================
@@ -117,17 +146,29 @@
 .holiday-calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .holiday-calendar-day {
   position: relative;
+  min-width: 0;
   min-height: 112px;
   padding: 9px;
   box-sizing: border-box;
   border-right: 1px solid #edf0f2;
   border-bottom: 1px solid #edf0f2;
   background: #ffffff;
-  transition: background-color 0.18s ease;
+  overflow: hidden;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.holiday-calendar-mobile-dots {
+  display: none;
+}
+
+.holiday-calendar-mobile-panel {
+  display: none;
 }
 
 .holiday-calendar-day:nth-child(7n) {
@@ -310,7 +351,8 @@
 
 .holiday-details-popover {
   width: min(390px, 100%);
-  overflow: hidden;
+  max-height: 90dvh;
+  overflow-y: auto;
   border: 1px solid #e1e7e9;
   border-radius: 13px;
   background: #ffffff;
@@ -444,91 +486,341 @@
    RESPONSIVE
    ========================================================================== */
 
-@media (max-width: 900px) {
+/* Smaller laptops (e.g. 1025px–1240px with expanded sidebar) */
+@media (max-width: 1240px) {
   .holiday-calendar-day {
-    min-height: 95px;
+    min-height: 98px;
     padding: 7px;
   }
 
   .holiday-calendar-event {
-    font-size: 7px;
+    font-size: 8.5px;
+    padding: 4px 5px;
+  }
+}
+
+/* Tablets (portrait & landscape) */
+@media (max-width: 1024px) {
+  .holiday-calendar-day {
+    min-height: 88px;
+    padding: 7px 6px;
+  }
+
+  .holiday-calendar-weekdays div {
+    padding: 9px 7px;
+  }
+
+  .holiday-calendar-event {
+    font-size: 8.5px;
+    padding: 4px 5px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 900px) {
+  .holiday-calendar-day {
+    min-height: 82px;
+    padding: 6px 5px;
+  }
+
+  .holiday-calendar-day-number {
+    font-size: 10.5px;
   }
 
   .holiday-calendar-day-number small {
     display: none;
   }
+
+  .holiday-calendar-event {
+    font-size: 8px;
+    padding: 3px 4px;
+  }
 }
 
-@media (max-width: 650px) {
+/* Mobile devices (<= 640px): intelligent compact grid + readable Selected Date & Month Holidays panel */
+@media (max-width: 640px) {
   .holiday-calendar-toolbar {
-    padding: 14px;
+    padding: 14px 12px;
+    gap: 10px;
   }
 
   .holiday-calendar-month {
-    min-width: 125px;
+    min-width: 0;
+  }
+
+  .holiday-calendar-month h3 {
+    font-size: 14px;
   }
 
   .holiday-calendar-weekdays div {
-    padding: 8px 5px;
+    padding: 8px 3px;
+    font-size: 10px;
     text-align: center;
   }
 
   .holiday-calendar-day {
-    min-height: 75px;
-    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 6px 2px;
+    cursor: pointer;
+  }
+
+  .holiday-calendar-day--has-holiday {
+    background: rgba(11, 163, 127, 0.045);
+  }
+
+  .holiday-calendar-day--selected {
+    background: #e7eeee;
+    box-shadow: inset 0 0 0 2px #0f3d3e;
+  }
+
+  .holiday-calendar-day-number {
+    justify-content: center;
+    min-height: 24px;
+    font-size: 12px;
+  }
+
+  .holiday-calendar-day--today .holiday-calendar-day-number > span {
+    width: 24px;
+    height: 24px;
+    font-size: 11.5px;
   }
 
   .holiday-calendar-events {
-    margin-top: 5px;
-  }
-
-  .holiday-calendar-event {
-    justify-content: center;
-    padding: 4px;
-  }
-
-  .holiday-calendar-event span {
     display: none;
   }
 
-  .holiday-calendar-legend {
+  .holiday-calendar-mobile-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 7px;
+  }
+
+  .holiday-calendar-mobile-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 12px;
+    border-top: 1px solid #edf0f2;
+    background: #f8fafb;
+  }
+
+  .holiday-calendar-mobile-selected {
+    padding: 12px;
+    border: 1px solid #e3e8eb;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  .holiday-calendar-mobile-selected-head {
+    margin-bottom: 10px;
+  }
+
+  .holiday-calendar-mobile-eyebrow {
+    display: block;
+    color: #0ba37f;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .holiday-calendar-mobile-selected-head h4 {
+    margin: 2px 0 0;
+    color: #1a1f24;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+
+  .holiday-calendar-mobile-month-list h5 {
+    margin: 0 0 8px;
+    color: #0f3d3e;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .holiday-calendar-mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .holiday-calendar-mobile-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 10px;
-    padding: 11px 14px;
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #e6eaee;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1a1f24;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .holiday-calendar-mobile-card:hover,
+  .holiday-calendar-mobile-card.is-active {
+    border-color: #0ba37f;
+    background: #f2fbf8;
+  }
+
+  .holiday-calendar-mobile-card-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .holiday-calendar-mobile-card-main strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1a1f24;
+  }
+
+  .holiday-calendar-mobile-date-pill {
+    flex-shrink: 0;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: #edf5f3;
+    color: #0f3d3e;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .holiday-calendar-mobile-card .holiday-details-type {
+    flex-shrink: 0;
+    font-size: 9.5px;
+  }
+
+  .holiday-calendar-mobile-empty {
+    margin: 0;
+    color: #7b858c;
+    font-size: 12px;
+  }
+
+  .holiday-calendar-legend {
+    gap: 10px 14px;
+    padding: 12px;
+  }
+
+  .holiday-calendar-legend div {
+    font-size: 11px;
   }
 }
 
-@media (max-width: 450px) {
-  .holiday-calendar-month h3 {
-    font-size: 13px;
+@media (max-width: 540px) {
+  .holiday-calendar-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .holiday-calendar-navigation {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .holiday-calendar-month {
+    flex: 1;
+    min-width: 0;
   }
 
   .holiday-calendar-month span {
     display: none;
   }
 
-  .holiday-calendar-day {
-    min-height: 58px;
+  .holiday-calendar-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
   }
 
-  .holiday-calendar-events {
-    align-items: center;
+  .holiday-calendar-mobile-count {
+    display: inline-block;
   }
 
-  .holiday-calendar-event {
-    width: 7px;
-    height: 7px;
-    min-height: 7px;
-    padding: 0;
-    border-radius: 50%;
+  .holiday-calendar-today {
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 11px;
   }
+}
 
-  .holiday-calendar-event svg {
+@media (max-width: 480px) {
+  .holiday-calendar-weekday-full {
     display: none;
   }
 
-  .holiday-calendar-legend {
+  .holiday-calendar-weekday-compact {
+    display: inline;
+  }
+
+  .holiday-calendar-weekdays div {
+    padding: 7px 2px;
+    font-size: 10px;
+  }
+
+  .holiday-calendar-month h3 {
+    font-size: 13.5px;
+  }
+
+  .holiday-detail-row {
     flex-direction: column;
-    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .holiday-detail-row strong {
+    text-align: left;
+  }
+}
+
+@media (max-width: 400px) {
+  .holiday-calendar-toolbar {
+    padding: 12px 10px;
+  }
+
+  .holiday-calendar-day {
+    min-height: 42px;
+    padding: 4px 1px;
+  }
+
+  .holiday-calendar-day-number {
+    font-size: 11px;
+  }
+
+  .holiday-calendar-day--today .holiday-calendar-day-number > span {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .holiday-calendar-mobile-panel {
+    padding: 12px 10px;
+  }
+
+  .holiday-calendar-mobile-card {
+    padding: 9px 10px;
+  }
+
+  .holiday-calendar-mobile-card .holiday-details-type {
+    display: none;
   }
 }
 

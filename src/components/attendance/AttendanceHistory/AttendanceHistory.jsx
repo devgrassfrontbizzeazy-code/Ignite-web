@@ -20,6 +20,28 @@ import {
 
 import "./AttendanceHistory.css";
 
+const WEEKDAYS = [
+  { full: "Sun", short: "Su" },
+  { full: "Mon", short: "Mo" },
+  { full: "Tue", short: "Tu" },
+  { full: "Wed", short: "We" },
+  { full: "Thu", short: "Th" },
+  { full: "Fri", short: "Fr" },
+  { full: "Sat", short: "Sa" },
+];
+
+const formatReadableDate = (isoDate) => {
+  if (!isoDate) return "";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
 const AttendanceHistory = ({
   records = [],
   selectedMonth = "",
@@ -30,6 +52,7 @@ const AttendanceHistory = ({
   loading = false,
 }) => {
   const [view, setView] = useState("table");
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState("");
   const todayStr = getLocalTodayString();
   const effectiveMaxMonth = maxMonth || getCurrentMonthString();
   const isExplicitMonthSelection = Boolean(selectedMonth);
@@ -71,6 +94,32 @@ const AttendanceHistory = ({
 
     return records.find((record) => extractRecordIsoDate(record) === dateString);
   };
+
+  const defaultSelectedDateForMonth = useMemo(() => {
+    if (todayStr.startsWith(activeMonth)) {
+      return todayStr;
+    }
+    const latestRecord = records.find((r) =>
+      String(extractRecordIsoDate(r) || "").startsWith(activeMonth)
+    );
+    return extractRecordIsoDate(latestRecord) || `${activeMonth}-01`;
+  }, [activeMonth, records, todayStr]);
+
+  const activeCalendarDate =
+    selectedCalendarDate && selectedCalendarDate.startsWith(activeMonth)
+      ? selectedCalendarDate
+      : defaultSelectedDateForMonth;
+
+  const activeCalendarRecord = useMemo(
+    () =>
+      records.find((record) => extractRecordIsoDate(record) === activeCalendarDate) ||
+      null,
+    [records, activeCalendarDate]
+  );
+
+  const isCompactCalendarViewport = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(max-width: 640px)").matches;
 
   const getStatusClass = (record) => {
     if (!record) return "";
@@ -358,8 +407,13 @@ const AttendanceHistory = ({
           </div>
 
           <div className="attendance-calendar__weekdays">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div key={day}>{day}</div>
+            {WEEKDAYS.map((day) => (
+              <div key={day.full} aria-label={day.full}>
+                <span className="attendance-calendar__weekday-full">{day.full}</span>
+                <span className="attendance-calendar__weekday-short" aria-hidden="true">
+                  {day.short}
+                </span>
+              </div>
             ))}
           </div>
 
@@ -382,17 +436,32 @@ const AttendanceHistory = ({
               ).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
               const isToday = dateString === todayStr;
+              const isSelected = dateString === activeCalendarDate;
 
               return (
                 <button
                   type="button"
                   key={dateString}
+                  aria-label={`${formatReadableDate(dateString)}${
+                    record ? ` - ${record.status || "Present"}` : ""
+                  }${record?.hours ? ` (${record.hours})` : ""}`}
+                  aria-pressed={isSelected}
                   className={`attendance-calendar__day ${
                     isToday ? "attendance-calendar__day--today" : ""
+                  } ${
+                    isSelected ? "attendance-calendar__day--selected" : ""
                   } ${
                     record ? `attendance-calendar__day--${statusClass}` : ""
                   }`}
                   onClick={() => {
+                    if (isCompactCalendarViewport()) {
+                      if (isSelected && record?.id) {
+                        onViewDetails?.(record);
+                      } else {
+                        setSelectedCalendarDate(dateString);
+                      }
+                      return;
+                    }
                     if (record?.id) {
                       onViewDetails?.(record);
                     }
@@ -402,6 +471,10 @@ const AttendanceHistory = ({
 
                   {record ? (
                     <>
+                      <span
+                        className={`attendance-calendar__dot attendance-calendar__dot--${statusClass}`}
+                        aria-hidden="true"
+                      />
                       <span
                         className={`attendance-calendar__status attendance-calendar__status--${statusClass}`}
                       >
@@ -420,6 +493,77 @@ const AttendanceHistory = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Mobile Selected Day Summary Card (shown <= 640px) */}
+          <div className="attendance-calendar__mobile-detail">
+            <div className="attendance-calendar__mobile-detail-top">
+              <div>
+                <span className="attendance-calendar__mobile-detail-eyebrow">
+                  {activeCalendarDate === todayStr ? "Today" : "Selected Date"}
+                </span>
+                <h4>{formatReadableDate(activeCalendarDate)}</h4>
+              </div>
+
+              {activeCalendarRecord ? (
+                <span
+                  className={`attendance-calendar__status attendance-calendar__status--${getStatusClass(
+                    activeCalendarRecord
+                  )}`}
+                >
+                  {activeCalendarRecord.status || "Present"}
+                </span>
+              ) : (
+                <span className="attendance-calendar__mobile-empty-badge">
+                  No Record
+                </span>
+              )}
+            </div>
+
+            {activeCalendarRecord ? (
+              <div className="attendance-calendar__mobile-detail-body">
+                {activeCalendarRecord.holidayName && (
+                  <p className="attendance-calendar__mobile-holiday">
+                    {activeCalendarRecord.holidayName}
+                  </p>
+                )}
+
+                <div className="attendance-calendar__mobile-metrics">
+                  {activeCalendarRecord.checkIn && (
+                    <div>
+                      <span>Check In</span>
+                      <strong>{activeCalendarRecord.checkIn}</strong>
+                    </div>
+                  )}
+                  {activeCalendarRecord.checkOut && (
+                    <div>
+                      <span>Check Out</span>
+                      <strong>{activeCalendarRecord.checkOut}</strong>
+                    </div>
+                  )}
+                  {activeCalendarRecord.hours && (
+                    <div>
+                      <span>Working Hours</span>
+                      <strong>{activeCalendarRecord.hours}</strong>
+                    </div>
+                  )}
+                </div>
+
+                {activeCalendarRecord.id && (
+                  <button
+                    type="button"
+                    className="attendance-calendar__mobile-view-btn"
+                    onClick={() => onViewDetails?.(activeCalendarRecord)}
+                  >
+                    View Full Details
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="attendance-calendar__mobile-no-data">
+                No attendance logged for this date.
+              </p>
+            )}
           </div>
 
           <div className="attendance-calendar__legend">

@@ -19,35 +19,18 @@ import {
 import { attendanceAPI } from "../../services/api/attendanceAPI";
 import { useNotification } from "../../context/NotificationContext";
 import {
+  buildOptimisticPunchInAttendance,
+  buildOptimisticPunchOutAttendance,
   calculateMonthlyAttendanceStats,
   filterAttendanceRecordsByMonth,
   getCurrentMonthString,
   getHistoryRangeForMonth,
   getLocalTodayString,
+  getQuickDeviceLocationPayload,
+  mergeServerAttendanceData,
+  warmDeviceLocationCache,
 } from "../../utils/attendanceUtils";
 import "./Attendance.css";
-
-const getDeviceGpsPayload = () => {
-  return new Promise((resolve) => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      resolve({});
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy),
-        });
-      },
-      () => {
-        resolve({});
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
-    );
-  });
-};
 
 const STATUS_LABELS = {
   NOT_STARTED: "Not Checked In",
@@ -133,6 +116,15 @@ const Attendance = () => {
 
   // Action loading state
   const [actionLoading, setActionLoading] = useState(false);
+  const actionInFlightRef = useRef(false);
+  const todayDataRef = useRef(todayData);
+  useEffect(() => {
+    todayDataRef.current = todayData;
+  }, [todayData]);
+
+  useEffect(() => {
+    warmDeviceLocationCache();
+  }, []);
 
   // Modals state
   const [confirmModal, setConfirmModal] = useState({
@@ -264,21 +256,30 @@ const Attendance = () => {
   };
 
   const executePunchIn = async () => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    const previousTodayData = todayDataRef.current;
+    const optimistic = buildOptimisticPunchInAttendance(previousTodayData);
+
+    setTodayData(optimistic);
+    setActionLoading(true);
+    setConfirmModal((prev) => ({ ...prev, open: false }));
+
     try {
-      setActionLoading(true);
-      const gps = await getDeviceGpsPayload();
+      const gps = await getQuickDeviceLocationPayload();
       const res = await attendanceAPI.punchIn(gps);
       if (res?.data) {
-        setTodayData(res.data);
+        setTodayData(mergeServerAttendanceData(previousTodayData, res.data));
       }
       window.dispatchEvent(new CustomEvent("ignite:attendance-sync"));
       showToast(res?.message || "Work session started successfully!", "success");
-      setConfirmModal((prev) => ({ ...prev, open: false }));
       fetchHistory(effectiveMonth);
     } catch (err) {
+      setTodayData(previousTodayData);
       const msg = err.response?.data?.message || "Failed to punch in. Please try again.";
       showToast(msg, "error");
     } finally {
+      actionInFlightRef.current = false;
       setActionLoading(false);
     }
   };
@@ -297,19 +298,37 @@ const Attendance = () => {
   };
 
   const executeStartBreak = async () => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    const previousTodayData = todayDataRef.current;
+    setTodayData((prev) =>
+      prev
+        ? {
+            ...prev,
+            status: "ON_BREAK",
+            currentBreak: {
+              ...(prev.currentBreak || {}),
+              breakStartAt: new Date().toISOString(),
+            },
+          }
+        : prev
+    );
+    setActionLoading(true);
+    setConfirmModal((prev) => ({ ...prev, open: false }));
+
     try {
-      setActionLoading(true);
       const res = await attendanceAPI.startBreak();
       if (res?.data) {
-        setTodayData(res.data);
+        setTodayData(mergeServerAttendanceData(previousTodayData, res.data));
       }
       showToast(res?.message || "Break started. Enjoy your break!", "success");
-      setConfirmModal((prev) => ({ ...prev, open: false }));
       fetchHistory(effectiveMonth);
     } catch (err) {
+      setTodayData(previousTodayData);
       const msg = err.response?.data?.message || "Failed to start break.";
       showToast(msg, "error");
     } finally {
+      actionInFlightRef.current = false;
       setActionLoading(false);
     }
   };
@@ -328,19 +347,34 @@ const Attendance = () => {
   };
 
   const executeEndBreak = async () => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    const previousTodayData = todayDataRef.current;
+    setTodayData((prev) =>
+      prev
+        ? {
+            ...prev,
+            status: "WORKING",
+            currentBreak: null,
+          }
+        : prev
+    );
+    setActionLoading(true);
+    setConfirmModal((prev) => ({ ...prev, open: false }));
+
     try {
-      setActionLoading(true);
       const res = await attendanceAPI.endBreak();
       if (res?.data) {
-        setTodayData(res.data);
+        setTodayData(mergeServerAttendanceData(previousTodayData, res.data));
       }
       showToast(res?.message || "Break ended. Resumed working session.", "success");
-      setConfirmModal((prev) => ({ ...prev, open: false }));
       fetchHistory(effectiveMonth);
     } catch (err) {
+      setTodayData(previousTodayData);
       const msg = err.response?.data?.message || "Failed to end break.";
       showToast(msg, "error");
     } finally {
+      actionInFlightRef.current = false;
       setActionLoading(false);
     }
   };
@@ -365,24 +399,33 @@ const Attendance = () => {
   };
 
   const executePunchOut = async () => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    const previousTodayData = todayDataRef.current;
+    const optimistic = buildOptimisticPunchOutAttendance(previousTodayData);
+
+    setTodayData(optimistic);
+    setActionLoading(true);
+    setConfirmModal((prev) => ({ ...prev, open: false }));
+
     try {
-      setActionLoading(true);
-      const gps = await getDeviceGpsPayload();
+      const gps = await getQuickDeviceLocationPayload();
       const res = await attendanceAPI.punchOut(gps);
       if (res?.data) {
-        setTodayData(res.data);
+        setTodayData(mergeServerAttendanceData(previousTodayData, res.data));
       }
       window.dispatchEvent(new CustomEvent("ignite:attendance-sync"));
       showToast(
         res?.message || "Successfully punched out! Your attendance has been submitted for approval.",
         "success"
       );
-      setConfirmModal((prev) => ({ ...prev, open: false }));
       fetchHistory(effectiveMonth);
     } catch (err) {
+      setTodayData(previousTodayData);
       const msg = err.response?.data?.message || "Failed to punch out.";
       showToast(msg, "error");
     } finally {
+      actionInFlightRef.current = false;
       setActionLoading(false);
     }
   };

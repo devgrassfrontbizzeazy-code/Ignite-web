@@ -131,6 +131,15 @@
   transition: transform 200ms ease;
 }
 
+.sidebar__collapsed-logo {
+  display: none;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  flex-shrink: 0;
+  transition: transform 160ms ease, opacity 160ms ease;
+}
+
 .sidebar__toggle-icon svg {
   width: 18px;
   height: 18px;
@@ -766,6 +775,20 @@
   display: none;
 }
 
+.sidebar--collapsed .sidebar__toggle {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+.sidebar--collapsed .sidebar__collapsed-logo {
+  display: block;
+}
+
+.sidebar--collapsed .sidebar__toggle-icon {
+  display: none;
+}
+
 .sidebar--collapsed .sidebar__nav {
   margin-left: 7px;
   margin-right: 7px;
@@ -887,6 +910,20 @@
     display: flex;
   }
 
+  .sidebar--collapsed:hover .sidebar__toggle {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+
+  .sidebar--collapsed:hover .sidebar__collapsed-logo {
+    display: none;
+  }
+
+  .sidebar--collapsed:hover .sidebar__toggle-icon {
+    display: flex;
+  }
+
   /* --------------------------------------------------------------------------
      Hover Workspace
      -------------------------------------------------------------------------- */
@@ -990,6 +1027,16 @@
   .sidebar--collapsed {
     --sidebar-current-width: 68px;
   }
+
+  .sidebar--collapsed .sidebar__toggle {
+    width: 40px;
+    height: 40px;
+  }
+
+  .sidebar--collapsed .sidebar__collapsed-logo {
+    width: 30px;
+    height: 30px;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1006,6 +1053,16 @@
     min-height: 0;
     max-height: 100%;
     box-shadow: none;
+  }
+
+  .sidebar--collapsed .sidebar__toggle {
+    width: 38px;
+    height: 38px;
+  }
+
+  .sidebar--collapsed .sidebar__collapsed-logo {
+    width: 28px;
+    height: 28px;
   }
 
   /* When expanded on mobile, sidebar floats as an overlay drawer over the page */
@@ -1050,5 +1107,15 @@
 @media (max-width: 480px) {
   .sidebar--collapsed {
     --sidebar-current-width: 60px;
+  }
+
+  .sidebar--collapsed .sidebar__toggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .sidebar--collapsed .sidebar__collapsed-logo {
+    width: 26px;
+    height: 26px;
   }
 }

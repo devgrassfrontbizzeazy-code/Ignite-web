@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import DashboardHeader from "../../components/dashboard/DashboardHeader/DashboardHeader";
 import DashboardGrid from "../../components/dashboard/DashboardGrid/DashboardGrid";
@@ -44,13 +44,17 @@ const Dashboard = () => {
     }
   };
 
+  const handleOpenApplyLeave = useCallback(() => {
+    setShowApplyLeave(true);
+  }, []);
+
   return (
     <div className="dashboard-page">
       <DashboardHeader />
 
       <DashboardGrid
         dashboardData={dashboardData}
-        onApplyLeave={() => setShowApplyLeave(true)}
+        onApplyLeave={handleOpenApplyLeave}
       />
 
       {showApplyLeave && (

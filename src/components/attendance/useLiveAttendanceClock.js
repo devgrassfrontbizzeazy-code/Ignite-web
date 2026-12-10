@@ -36,18 +36,24 @@ const useLiveAttendanceClock = ({
       return undefined;
     }
 
-    let firstTick = true;
     const interval = setInterval(() => {
       const now = Date.now();
-      setClock((current) => ({
-        now,
-        startedAt: firstTick ? now : current.startedAt,
-        baseWorkingSeconds,
-        checkInAt,
-        checkOutAt,
-        status,
-      }));
-      firstTick = false;
+      setClock((current) => {
+        const sameSession =
+          current.baseWorkingSeconds === baseWorkingSeconds &&
+          current.checkOutAt === checkOutAt &&
+          current.status === status &&
+          Boolean(current.startedAt);
+
+        return {
+          now,
+          startedAt: sameSession ? current.startedAt : now - 1000,
+          baseWorkingSeconds,
+          checkInAt,
+          checkOutAt,
+          status,
+        };
+      });
     }, 1000);
 
     return () => clearInterval(interval);
@@ -60,10 +66,11 @@ const useLiveAttendanceClock = ({
   ]);
 
   const hasCurrentClock =
+    hasActiveSession &&
     clock?.baseWorkingSeconds === baseWorkingSeconds &&
-    clock?.checkInAt === checkInAt &&
     clock?.checkOutAt === checkOutAt &&
-    clock?.status === status;
+    clock?.status === status &&
+    Boolean(clock?.startedAt);
   const elapsedWorkingSeconds =
     hasCurrentClock && isWorking
       ? Math.max(

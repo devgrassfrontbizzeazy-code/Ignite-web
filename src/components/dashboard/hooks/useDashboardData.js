@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import attendanceAPI from "../../../services/api/attendanceAPI";
 import leaveApplicationAPI from "../../../services/api/leaveApplicationAPI";
@@ -24,6 +24,13 @@ import {
 import { useOrganization } from "../../../context/OrganizationContext/OrganizationContext";
 import { calculateOrganizationSetupProgress } from "../../../utils/setupProgressUtils";
 import { filterEmployeeTeamTasks } from "../../../utils/teamTaskWidgetUtils";
+import {
+    buildOptimisticPunchInAttendance,
+    buildOptimisticPunchOutAttendance,
+    getQuickDeviceLocationPayload,
+    mergeServerAttendanceData,
+    warmDeviceLocationCache,
+} from "../../../utils/attendanceUtils";
 
 const getArrayData = (response) => {
     if (Array.isArray(response)) {
@@ -47,26 +54,6 @@ const getInactiveCount = (items) => {
     ).length;
 };
 
-const getDeviceLocationPayload = () => {
-    return new Promise((resolve) => {
-        if (typeof navigator === "undefined" || !navigator.geolocation) {
-            resolve({});
-            return;
-        }
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                resolve({
-                    latitude: pos.coords.latitude,
-                    longitude: pos.coords.longitude,
-                    accuracy: Math.round(pos.coords.accuracy),
-                });
-            },
-            () => resolve({}),
-            { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
-        );
-    });
-};
-
 const useDashboardData = () => {
     const { company } = useOrganization() || {};
 
@@ -77,8 +64,11 @@ const useDashboardData = () => {
         employees: contextEmployees,
     } = useTeamsTasks();
 
+    const [attendance, setAttendance] = useState(null);
+    const attendanceRef = useRef(null);
+    const punchActionInFlightRef = useRef(false);
+
     const [fetchedData, setFetchedData] = useState({
-        attendance: null,
         attendanceHistory: null,
 
         departments: [],
@@ -118,18 +108,19 @@ const useDashboardData = () => {
     });
 
     const [loading, setLoading] = useState(true);
-    const [attendanceActionLoading, setAttendanceActionLoading] =
-        useState(false);
+    const [attendanceActionState, setAttendanceActionState] = useState({
+        loading: false,
+        type: null,
+    });
     const [error, setError] = useState(null);
 
     const refreshAttendance = useCallback(async () => {
         const response =
             await attendanceAPI.getTodayAttendance();
 
-        setFetchedData((current) => ({
-            ...current,
-            attendance: response?.data || null,
-        }));
+        const nextAttendance = response?.data || null;
+        attendanceRef.current = nextAttendance;
+        setAttendance(nextAttendance);
 
         return response;
     }, []);
@@ -171,8 +162,10 @@ const useDashboardData = () => {
                     const d = unifiedResponse?.data || unifiedResponse;
 
                     if (d && (d.attendance !== undefined || d.leaveBalance !== undefined || d.holidays !== undefined)) {
+                        const nextAttendance = d.attendance || null;
+                        attendanceRef.current = nextAttendance;
+                        setAttendance(nextAttendance);
                         setFetchedData({
-                            attendance: d.attendance || null,
                             attendanceHistory: d.attendanceHistory || null,
                             departments: getArrayData(d.departments),
                             designations: getArrayData(d.designations),
@@ -339,9 +332,10 @@ const useDashboardData = () => {
                     },
                 };
 
+                const nextFallbackAttendance = attendance?.data || null;
+                attendanceRef.current = nextFallbackAttendance;
+                setAttendance(nextFallbackAttendance);
                 setFetchedData({
-                    attendance:
-                        attendance?.data || null,
                     attendanceHistory: attendanceHistory || null,
 
                     departments,
@@ -387,6 +381,7 @@ const useDashboardData = () => {
         };
 
         loadDashboardData();
+        warmDeviceLocationCache();
 
         return () => {
             isMounted = false;
@@ -478,41 +473,91 @@ const useDashboardData = () => {
         [fetchedData.organization, employees]
     );
 
-    const punchIn = async () => {
-        try {
-            setAttendanceActionLoading(true);
-            setError(null);
+    const punchIn = useCallback(async () => {
+        if (punchActionInFlightRef.current) {
+            return null;
+        }
 
-            const gps = await getDeviceLocationPayload();
-            await attendanceAPI.punchIn(gps);
+        punchActionInFlightRef.current = true;
+        const previousAttendance = attendanceRef.current;
+        const optimisticAttendance =
+            buildOptimisticPunchInAttendance(previousAttendance);
+
+        attendanceRef.current = optimisticAttendance;
+        setAttendance(optimisticAttendance);
+        setAttendanceActionState({ loading: true, type: "punch-in" });
+
+        try {
+            const gps = await getQuickDeviceLocationPayload();
+            const response = await attendanceAPI.punchIn(gps);
+
+            if (response?.data) {
+                const syncedAttendance = mergeServerAttendanceData(
+                    previousAttendance,
+                    response.data
+                );
+                attendanceRef.current = syncedAttendance;
+                setAttendance(syncedAttendance);
+            } else {
+                await refreshAttendance();
+            }
+
             window.dispatchEvent(new CustomEvent("ignite:attendance-sync"));
-            await refreshAttendance();
+            return response;
         } catch (err) {
             console.error("Failed to punch in:", err);
-            setError(err);
+            attendanceRef.current = previousAttendance;
+            setAttendance(previousAttendance);
             throw err;
         } finally {
-            setAttendanceActionLoading(false);
+            punchActionInFlightRef.current = false;
+            setAttendanceActionState({ loading: false, type: null });
         }
-    };
+    }, [refreshAttendance]);
 
-    const punchOut = async () => {
+    const punchOut = useCallback(async (currentWorkedSeconds) => {
+        if (punchActionInFlightRef.current) {
+            return null;
+        }
+
+        punchActionInFlightRef.current = true;
+        const previousAttendance = attendanceRef.current;
+        const optimisticAttendance = buildOptimisticPunchOutAttendance(
+            previousAttendance,
+            currentWorkedSeconds
+        );
+
+        attendanceRef.current = optimisticAttendance;
+        setAttendance(optimisticAttendance);
+        setAttendanceActionState({ loading: true, type: "punch-out" });
+
         try {
-            setAttendanceActionLoading(true);
-            setError(null);
+            const gps = await getQuickDeviceLocationPayload();
+            const response = await attendanceAPI.punchOut(gps);
 
-            const gps = await getDeviceLocationPayload();
-            await attendanceAPI.punchOut(gps);
+            if (response?.data) {
+                const syncedAttendance = mergeServerAttendanceData(
+                    previousAttendance,
+                    response.data
+                );
+                attendanceRef.current = syncedAttendance;
+                setAttendance(syncedAttendance);
+            } else {
+                await refreshAttendance();
+            }
+
             window.dispatchEvent(new CustomEvent("ignite:attendance-sync"));
-            await refreshAttendance();
+            return response;
         } catch (err) {
             console.error("Failed to punch out:", err);
-            setError(err);
+            attendanceRef.current = previousAttendance;
+            setAttendance(previousAttendance);
             throw err;
         } finally {
-            setAttendanceActionLoading(false);
+            punchActionInFlightRef.current = false;
+            setAttendanceActionState({ loading: false, type: null });
         }
-    };
+    }, [refreshAttendance]);
 
     const setupProgress = useMemo(
         () =>
@@ -540,21 +585,57 @@ const useDashboardData = () => {
         ]
     );
 
+    const nonAttendanceData = useMemo(
+        () => ({
+            ...fetchedData,
+            employees,
+            teams,
+            tasks: visibleTeamTasks,
+            teamAccess,
+            organization,
+            setupProgress,
+            loading,
+            error,
+            refreshAttendance,
+            refreshLeaveData,
+        }),
+        [
+            fetchedData,
+            employees,
+            teams,
+            visibleTeamTasks,
+            teamAccess,
+            organization,
+            setupProgress,
+            loading,
+            error,
+            refreshAttendance,
+            refreshLeaveData,
+        ]
+    );
+
+    const attendanceWidgetData = useMemo(
+        () => ({
+            attendance,
+            attendanceActionLoading: attendanceActionState.loading,
+            pendingAttendanceAction: attendanceActionState.type,
+            punchIn,
+            punchOut,
+        }),
+        [
+            attendance,
+            attendanceActionState.loading,
+            attendanceActionState.type,
+            punchIn,
+            punchOut,
+        ]
+    );
+
     return {
-        ...fetchedData,
-        employees,
-        teams,
-        tasks: visibleTeamTasks,
-        teamAccess,
-        organization,
-        setupProgress,
-        loading,
-        error,
-        attendanceActionLoading,
-        punchIn,
-        punchOut,
-        refreshAttendance,
-        refreshLeaveData,
+        ...nonAttendanceData,
+        ...attendanceWidgetData,
+        nonAttendanceData,
+        attendanceWidgetData,
     };
 };
 

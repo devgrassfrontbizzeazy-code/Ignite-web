@@ -291,3 +291,179 @@ export const calculateMonthlyAttendanceStats = (monthRecords = []) => {
     },
   ];
 };
+
+/**
+ * Formats a Date or ISO timestamp into a local 12-hour time label (e.g. "09:30 AM").
+ */
+export const formatAttendanceTimeLabel = (dateInput) => {
+  if (!dateInput) return "--:--";
+  try {
+    const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(parsed.getTime())) return "--:--";
+    return new Intl.DateTimeFormat("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(parsed);
+  } catch {
+    return "--:--";
+  }
+};
+
+let cachedDeviceLocation = null;
+let cachedDeviceLocationAt = 0;
+
+/**
+ * Warms the in-memory GPS cache when geolocation permission is already granted
+ * so Punch In / Punch Out does not stall waiting for a fresh GPS fix.
+ */
+export const warmDeviceLocationCache = () => {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+  const fetchQuietly = () => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        cachedDeviceLocation = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy),
+        };
+        cachedDeviceLocationAt = Date.now();
+      },
+      () => {},
+      { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 }
+    );
+  };
+
+  if (navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then((status) => {
+        if (status.state === "granted") {
+          fetchQuietly();
+        }
+      })
+      .catch(() => {});
+  }
+};
+
+/**
+ * Resolves device GPS coordinates quickly without blocking punch actions for 8s.
+ * Uses cached coordinates when recent, and caps fresh lookups to timeoutMs.
+ */
+export const getQuickDeviceLocationPayload = ({
+  timeoutMs = 1000,
+  maximumAgeMs = 60000,
+} = {}) => {
+  if (
+    cachedDeviceLocation &&
+    Date.now() - cachedDeviceLocationAt <= maximumAgeMs
+  ) {
+    return Promise.resolve(cachedDeviceLocation);
+  }
+
+  return new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      resolve({});
+      return;
+    }
+
+    let settled = false;
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(payload);
+    };
+
+    const timer = setTimeout(() => finish({}), timeoutMs);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const payload = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy),
+        };
+        cachedDeviceLocation = payload;
+        cachedDeviceLocationAt = Date.now();
+        finish(payload);
+      },
+      () => finish({}),
+      {
+        enableHighAccuracy: false,
+        timeout: timeoutMs,
+        maximumAge: maximumAgeMs,
+      }
+    );
+  });
+};
+
+/**
+ * Builds an optimistic attendance object immediately upon clicking Punch In.
+ */
+export const buildOptimisticPunchInAttendance = (
+  previousAttendance,
+  now = new Date()
+) => ({
+  ...(previousAttendance || {}),
+  attendanceDate:
+    previousAttendance?.attendanceDate || getLocalTodayString(now),
+  status: "WORKING",
+  checkInAt: now.toISOString(),
+  checkInTimeFormatted: formatAttendanceTimeLabel(now),
+  checkOutAt: null,
+  checkOutTimeFormatted: null,
+  workingDuration: Number(previousAttendance?.workingDuration) || 0,
+});
+
+/**
+ * Builds an optimistic attendance object immediately upon clicking Punch Out.
+ */
+export const buildOptimisticPunchOutAttendance = (
+  previousAttendance,
+  workedSeconds,
+  now = new Date()
+) => {
+  const safeWorkedSeconds = Number.isFinite(Number(workedSeconds))
+    ? Math.max(0, Math.floor(Number(workedSeconds)))
+    : Number(previousAttendance?.workingDuration) || 0;
+
+  return {
+    ...(previousAttendance || {}),
+    attendanceDate:
+      previousAttendance?.attendanceDate || getLocalTodayString(now),
+    status: "PENDING_APPROVAL",
+    checkInAt: previousAttendance?.checkInAt || now.toISOString(),
+    checkInTimeFormatted:
+      previousAttendance?.checkInTimeFormatted ||
+      formatAttendanceTimeLabel(previousAttendance?.checkInAt || now),
+    checkOutAt: now.toISOString(),
+    checkOutTimeFormatted: formatAttendanceTimeLabel(now),
+    workingDuration: safeWorkedSeconds,
+  };
+};
+
+/**
+ * Reconciles optimistic attendance with authoritative backend response data,
+ * preserving shift details and formatted time fallbacks when omitted.
+ */
+export const mergeServerAttendanceData = (previousAttendance, serverData) => {
+  if (!serverData || typeof serverData !== "object") {
+    return previousAttendance || null;
+  }
+
+  const checkInAt = serverData.checkInAt ?? previousAttendance?.checkInAt ?? null;
+  const checkOutAt = serverData.checkOutAt ?? null;
+
+  return {
+    ...(previousAttendance?.shift ? { shift: previousAttendance.shift } : {}),
+    ...serverData,
+    checkInTimeFormatted:
+      serverData.checkInTimeFormatted ||
+      (checkInAt ? formatAttendanceTimeLabel(checkInAt) : "--:--"),
+    checkOutTimeFormatted:
+      serverData.checkOutTimeFormatted ||
+      (checkOutAt ? formatAttendanceTimeLabel(checkOutAt) : null),
+  };
+};

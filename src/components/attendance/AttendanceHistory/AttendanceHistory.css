@@ -1,9 +1,13 @@
 .attendance-history {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 24px;
   border: 1px solid var(--color-border);
   border-radius: 18px;
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
 
 /* =========================
@@ -35,12 +39,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .attendance-history__actions button {
   display: inline-flex;
   min-height: 38px;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   padding: 0 12px;
   border: 1px solid var(--color-border);
@@ -51,6 +57,14 @@
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.attendance-history__actions button.active {
+  border-color: var(--ignite-deep-teal);
+  background: var(--ignite-teal-050);
+  color: var(--ignite-deep-teal);
 }
 
 .attendance-history__actions button svg {
@@ -234,6 +248,8 @@
 
 .attendance-history__calendar {
   margin-top: 18px;
+  width: 100%;
+  min-width: 0;
 }
 
 .attendance-calendar__header {
@@ -242,6 +258,10 @@
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
+}
+
+.attendance-calendar__header > div:first-child {
+  min-width: 0;
 }
 
 .attendance-calendar__header h3 {
@@ -261,6 +281,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .attendance-calendar__navigation button {
@@ -277,6 +298,7 @@
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .attendance-calendar__navigation button:nth-child(2) {
@@ -296,7 +318,9 @@
 
 .attendance-calendar__weekdays {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
   border: 1px solid var(--color-border);
   border-bottom: none;
   border-radius: 10px 10px 0 0;
@@ -304,6 +328,7 @@
 }
 
 .attendance-calendar__weekdays div {
+  min-width: 0;
   padding: 11px 8px;
   background: var(--color-bg-muted);
   border-right: 1px solid var(--color-border);
@@ -311,6 +336,11 @@
   font-size: 11px;
   font-weight: var(--font-weight-bold);
   text-align: center;
+  box-sizing: border-box;
+}
+
+.attendance-calendar__weekday-short {
+  display: none;
 }
 
 .attendance-calendar__weekdays div:last-child {
@@ -319,14 +349,25 @@
 
 .attendance-calendar__grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
   border-left: 1px solid var(--color-border);
   border-top: 1px solid var(--color-border);
+  border-radius: 0 0 10px 10px;
+  overflow: hidden;
 }
 
 .attendance-calendar__day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
   min-height: 105px;
   padding: 10px;
+  box-sizing: border-box;
   border: none;
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
@@ -335,7 +376,48 @@
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease;
+  overflow: hidden;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.attendance-calendar__dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.attendance-calendar__dot--present {
+  background: var(--ignite-emerald);
+}
+
+.attendance-calendar__dot--approved {
+  background: #15803d;
+}
+
+.attendance-calendar__dot--pending {
+  background: #0369a1;
+}
+
+.attendance-calendar__dot--rejected {
+  background: #991b1b;
+}
+
+.attendance-calendar__dot--absent {
+  background: #b91c1c;
+}
+
+.attendance-calendar__dot--late {
+  background: #a15c00;
+}
+
+.attendance-calendar__dot--holiday {
+  background: #7e22ce;
+}
+
+.attendance-calendar__mobile-detail {
+  display: none;
 }
 
 .attendance-calendar__day:hover {
@@ -465,6 +547,42 @@
    RESPONSIVE
 ========================= */
 
+/* Smaller laptops (e.g. 1025px–1240px with expanded sidebar) */
+@media (max-width: 1240px) {
+  .attendance-calendar__day {
+    min-height: 92px;
+    padding: 8px;
+  }
+
+  .attendance-calendar__status {
+    padding: 3px 6px;
+    font-size: 9.5px;
+  }
+}
+
+/* Tablets (portrait & landscape) */
+@media (max-width: 1024px) {
+  .attendance-calendar__day {
+    min-height: 86px;
+    padding: 7px 6px;
+  }
+
+  .attendance-calendar__date {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .attendance-calendar__status {
+    padding: 3px 6px;
+    font-size: 9px;
+  }
+
+  .attendance-calendar__hours {
+    margin-top: 4px;
+    font-size: 9.5px;
+  }
+}
+
 @media (max-width: 800px) {
   .attendance-history {
     padding: 20px;
@@ -490,11 +608,252 @@
   .attendance-history__filters button {
     flex-shrink: 0;
   }
+
+  .attendance-calendar__day {
+    min-height: 76px;
+    padding: 6px 5px;
+  }
+
+  .attendance-calendar__weekdays div {
+    padding: 9px 4px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 700px) {
+  .attendance-calendar__header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .attendance-calendar__navigation {
+    width: 100%;
+  }
+
+  .attendance-calendar__navigation button:nth-child(2) {
+    flex: 1;
+  }
+
+  .attendance-calendar__hours {
+    display: none;
+  }
+
+  .attendance-calendar__weekdays div {
+    font-size: 10px;
+  }
+}
+
+/* Mobile devices: intelligently adapt calendar cells to compact dot indicators + Selected Day Detail panel */
+@media (max-width: 640px) {
+  .attendance-history {
+    padding: 16px 14px;
+  }
+
+  .attendance-history__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .attendance-history__actions button {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .attendance-history__date {
+    width: 100%;
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .attendance-calendar__weekday-full {
+    display: none;
+  }
+
+  .attendance-calendar__weekday-short {
+    display: inline;
+  }
+
+  .attendance-calendar__weekdays div {
+    padding: 8px 2px;
+    font-size: 10px;
+  }
+
+  .attendance-calendar__day {
+    min-height: 48px;
+    padding: 6px 2px;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .attendance-calendar__day--empty {
+    min-height: 48px;
+  }
+
+  .attendance-calendar__date {
+    margin-bottom: 0;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+
+  .attendance-calendar__dot {
+    display: block;
+  }
+
+  .attendance-calendar__status,
+  .attendance-calendar__hours,
+  .attendance-calendar__empty-label {
+    display: none;
+  }
+
+  .attendance-calendar__day--present {
+    background: rgba(11, 163, 127, 0.06);
+  }
+
+  .attendance-calendar__day--approved {
+    background: rgba(21, 128, 61, 0.06);
+  }
+
+  .attendance-calendar__day--pending {
+    background: rgba(3, 105, 161, 0.06);
+  }
+
+  .attendance-calendar__day--absent,
+  .attendance-calendar__day--rejected {
+    background: rgba(185, 28, 28, 0.05);
+  }
+
+  .attendance-calendar__day--holiday {
+    background: rgba(126, 34, 206, 0.06);
+  }
+
+  .attendance-calendar__day--selected {
+    background: var(--ignite-teal-050);
+    box-shadow: inset 0 0 0 2px var(--ignite-deep-teal);
+  }
+
+  .attendance-calendar__mobile-detail {
+    display: block;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    background: var(--color-bg-page);
+  }
+
+  .attendance-calendar__mobile-detail-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .attendance-calendar__mobile-detail-eyebrow {
+    display: block;
+    color: var(--ignite-emerald);
+    font-size: 10px;
+    font-weight: var(--font-weight-bold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .attendance-calendar__mobile-detail-top h4 {
+    margin: 2px 0 0;
+    color: var(--color-text-primary);
+    font-size: 13.5px;
+    font-weight: var(--font-weight-bold);
+  }
+
+  .attendance-calendar__mobile-detail .attendance-calendar__status {
+    display: inline-flex;
+    padding: 4px 9px;
+    font-size: 10.5px;
+  }
+
+  .attendance-calendar__mobile-empty-badge {
+    display: inline-flex;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: 10.5px;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .attendance-calendar__mobile-detail-body {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .attendance-calendar__mobile-holiday {
+    margin: 0 0 8px;
+    color: #7e22ce;
+    font-size: 12px;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .attendance-calendar__mobile-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .attendance-calendar__mobile-metrics > div {
+    min-width: 0;
+  }
+
+  .attendance-calendar__mobile-metrics span {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+
+  .attendance-calendar__mobile-metrics strong {
+    display: block;
+    color: var(--color-text-primary);
+    font-size: 12px;
+    font-weight: var(--font-weight-semibold);
+    word-break: break-word;
+  }
+
+  .attendance-calendar__mobile-view-btn {
+    margin-top: 10px;
+    width: 100%;
+    min-height: 36px;
+    border: 1px solid var(--ignite-deep-teal);
+    border-radius: 8px;
+    background: var(--color-bg-surface);
+    color: var(--ignite-deep-teal);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+  }
+
+  .attendance-calendar__mobile-no-data {
+    margin: 8px 0 0;
+    color: var(--color-text-muted);
+    font-size: 12px;
+  }
+
+  .attendance-calendar__legend {
+    gap: 10px 14px;
+    margin-top: 14px;
+  }
 }
 
 @media (max-width: 500px) {
   .attendance-history {
-    padding: 16px;
+    padding: 14px 12px;
   }
 
   .attendance-history__header h2 {
@@ -505,26 +864,28 @@
     font-size: 12px;
   }
 }
-@media (max-width: 700px) {
-  .attendance-calendar__header {
-    align-items: flex-start;
-    flex-direction: column;
+
+@media (max-width: 400px) {
+  .attendance-history {
+    padding: 12px 10px;
   }
 
-  .attendance-calendar__day {
-    min-height: 85px;
-    padding: 7px;
+  .attendance-calendar__day,
+  .attendance-calendar__day--empty {
+    min-height: 42px;
+    padding: 4px 1px;
   }
 
-  .attendance-calendar__status {
-    font-size: 9px;
+  .attendance-calendar__date {
+    font-size: 11px;
   }
 
-  .attendance-calendar__hours {
-    display: none;
+  .attendance-calendar__dot {
+    width: 6px;
+    height: 6px;
   }
 
-  .attendance-calendar__weekdays div {
-    font-size: 10px;
+  .attendance-calendar__mobile-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

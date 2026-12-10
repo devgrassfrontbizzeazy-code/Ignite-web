@@ -10,13 +10,13 @@ import {
 import "./HolidayCalendar.css";
 
 const WEEKDAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  { short: "Mon", compact: "Mo" },
+  { short: "Tue", compact: "Tu" },
+  { short: "Wed", compact: "We" },
+  { short: "Thu", compact: "Th" },
+  { short: "Fri", compact: "Fr" },
+  { short: "Sat", compact: "Sa" },
+  { short: "Sun", compact: "Su" },
 ];
 
 const MONTHS = [
@@ -42,6 +42,28 @@ const getDateKey = (date) => {
     String(value.getMonth() + 1).padStart(2, "0"),
     String(value.getDate()).padStart(2, "0"),
   ].join("-");
+};
+
+const formatReadableHolidayDate = (dateKey) => {
+  if (!dateKey) return "";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  if (!y || !m || !d) return dateKey;
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const formatShortMonthDay = (dateKey) => {
+  if (!dateKey) return "";
+  const [y, m, d] = dateKey.split("-").map(Number);
+  if (!y || !m || !d) return dateKey;
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+  });
 };
 
 const getCalendarStart = (year, month) => {
@@ -72,10 +94,12 @@ const HolidayCalendar = ({
   selectedYear,
   onYearChange,
 }) => {
-  const [currentMonth, setCurrentMonth] = useState(0);
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth());
   const [selectedHoliday, setSelectedHoliday] = useState(null);
+  const [selectedDateKey, setSelectedDateKey] = useState("");
 
   const todayKey = getDateKey(new Date());
+  const currentMonthPrefix = `${selectedYear}-${String(currentMonth + 1).padStart(2, "0")}`;
 
   const calendarDays = useMemo(() => {
     const start = getCalendarStart(selectedYear, currentMonth);
@@ -112,6 +136,36 @@ const HolidayCalendar = ({
     return grouped;
   }, [holidays]);
 
+  const monthHolidays = useMemo(() => {
+    return holidays
+      .filter((holiday) => holiday.date && getDateKey(holiday.date).startsWith(currentMonthPrefix))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  }, [holidays, currentMonthPrefix]);
+
+  const defaultSelectedDateKey = useMemo(() => {
+    if (todayKey.startsWith(currentMonthPrefix) && holidaysByDate[todayKey]?.length) {
+      return todayKey;
+    }
+    if (monthHolidays.length > 0) {
+      return getDateKey(monthHolidays[0].date);
+    }
+    if (todayKey.startsWith(currentMonthPrefix)) {
+      return todayKey;
+    }
+    return `${currentMonthPrefix}-01`;
+  }, [todayKey, currentMonthPrefix, holidaysByDate, monthHolidays]);
+
+  const activeDateKey =
+    selectedDateKey && selectedDateKey.startsWith(currentMonthPrefix)
+      ? selectedDateKey
+      : defaultSelectedDateKey;
+
+  const activeDayHolidays = holidaysByDate[activeDateKey] || [];
+
+  const isCompactViewport = () =>
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(max-width: 640px)").matches;
+
   const handlePreviousMonth = () => {
     if (currentMonth === 0) {
       onYearChange(selectedYear - 1);
@@ -145,20 +199,24 @@ const HolidayCalendar = ({
     setSelectedHoliday(holiday);
   };
 
-  const getHolidayClass = (holiday) => {
+  const getHolidayTone = (holiday) => {
     if (holiday.status === "Inactive") {
-      return "holiday-calendar-event--inactive";
+      return "inactive";
     }
 
     if (holiday.type === "Company Holiday") {
-      return "holiday-calendar-event--company";
+      return "company";
     }
 
     if (holiday.type === "Optional Holiday") {
-      return "holiday-calendar-event--optional";
+      return "optional";
     }
 
-    return "holiday-calendar-event--public";
+    return "public";
+  };
+
+  const getHolidayClass = (holiday) => {
+    return `holiday-calendar-event--${getHolidayTone(holiday)}`;
   };
 
   return (
@@ -196,19 +254,31 @@ const HolidayCalendar = ({
           </button>
         </div>
 
-        <button
-          type="button"
-          className="holiday-calendar-today"
-          onClick={handleToday}
-        >
-          Today
-        </button>
+        <div className="holiday-calendar-toolbar-right">
+          <span className="holiday-calendar-mobile-count">
+            {holidays.length} holiday
+            {holidays.length === 1 ? "" : "s"} in {selectedYear}
+          </span>
+
+          <button
+            type="button"
+            className="holiday-calendar-today"
+            onClick={handleToday}
+          >
+            Today
+          </button>
+        </div>
       </div>
 
       {/* Weekday header */}
       <div className="holiday-calendar-weekdays">
         {WEEKDAYS.map((weekday) => (
-          <div key={weekday}>{weekday.slice(0, 3)}</div>
+          <div key={weekday.short} aria-label={weekday.short}>
+            <span className="holiday-calendar-weekday-full">{weekday.short}</span>
+            <span className="holiday-calendar-weekday-compact" aria-hidden="true">
+              {weekday.compact}
+            </span>
+          </div>
         ))}
       </div>
 
@@ -223,6 +293,7 @@ const HolidayCalendar = ({
             date.getFullYear() === selectedYear;
 
           const isToday = dateKey === todayKey;
+          const isSelected = dateKey === activeDateKey;
 
           return (
             <div
@@ -235,12 +306,23 @@ const HolidayCalendar = ({
                 isToday
                   ? "holiday-calendar-day--today"
                   : "",
+                isSelected
+                  ? "holiday-calendar-day--selected"
+                  : "",
                 dayHolidays.length
                   ? "holiday-calendar-day--has-holiday"
                   : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
+              onClick={() => {
+                if (!isCompactViewport()) return;
+                if (isSelected && dayHolidays.length === 1) {
+                  setSelectedHoliday(dayHolidays[0]);
+                  return;
+                }
+                setSelectedDateKey(dateKey);
+              }}
             >
               <div className="holiday-calendar-day-number">
                 <span>{date.getDate()}</span>
@@ -249,6 +331,17 @@ const HolidayCalendar = ({
                   <small>Today</small>
                 )}
               </div>
+
+              {dayHolidays.length > 0 && (
+                <div className="holiday-calendar-mobile-dots" aria-hidden="true">
+                  {dayHolidays.slice(0, 3).map((holiday) => (
+                    <span
+                      key={holiday.id || holiday.name}
+                      className={`holiday-legend-dot holiday-legend-dot--${getHolidayTone(holiday)}`}
+                    />
+                  ))}
+                </div>
+              )}
 
               <div className="holiday-calendar-events">
                 {dayHolidays.map((holiday) => (
@@ -276,6 +369,88 @@ const HolidayCalendar = ({
             </div>
           );
         })}
+      </div>
+
+      {/* Mobile Selected Day & Month Holidays Panel (<= 640px) */}
+      <div className="holiday-calendar-mobile-panel">
+        <div className="holiday-calendar-mobile-selected">
+          <div className="holiday-calendar-mobile-selected-head">
+            <span className="holiday-calendar-mobile-eyebrow">
+              {activeDateKey === todayKey ? "Today" : "Selected Date"}
+            </span>
+            <h4>{formatReadableHolidayDate(activeDateKey)}</h4>
+          </div>
+
+          {activeDayHolidays.length > 0 ? (
+            <div className="holiday-calendar-mobile-cards">
+              {activeDayHolidays.map((holiday) => (
+                <button
+                  type="button"
+                  key={holiday.id || holiday.name}
+                  className="holiday-calendar-mobile-card"
+                  onClick={() => setSelectedHoliday(holiday)}
+                >
+                  <div className="holiday-calendar-mobile-card-main">
+                    <span
+                      className={`holiday-legend-dot holiday-legend-dot--${getHolidayTone(holiday)}`}
+                    />
+                    <strong>{holiday.name}</strong>
+                  </div>
+                  <span
+                    className={`holiday-details-type ${getHolidayClass(holiday)}`}
+                  >
+                    {holiday.type || "Public Holiday"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="holiday-calendar-mobile-empty">
+              No holidays scheduled for this date.
+            </p>
+          )}
+        </div>
+
+        <div className="holiday-calendar-mobile-month-list">
+          <h5>
+            {MONTHS[currentMonth]} Holidays ({monthHolidays.length})
+          </h5>
+
+          {monthHolidays.length > 0 ? (
+            <div className="holiday-calendar-mobile-cards">
+              {monthHolidays.map((holiday) => {
+                const hDateKey = getDateKey(holiday.date);
+                return (
+                  <button
+                    type="button"
+                    key={holiday.id || `${hDateKey}-${holiday.name}`}
+                    className={`holiday-calendar-mobile-card ${
+                      hDateKey === activeDateKey ? "is-active" : ""
+                    }`}
+                    onClick={() => {
+                      setSelectedDateKey(hDateKey);
+                      setSelectedHoliday(holiday);
+                    }}
+                  >
+                    <div className="holiday-calendar-mobile-card-main">
+                      <span className="holiday-calendar-mobile-date-pill">
+                        {formatShortMonthDay(hDateKey)}
+                      </span>
+                      <strong>{holiday.name}</strong>
+                    </div>
+                    <span
+                      className={`holiday-legend-dot holiday-legend-dot--${getHolidayTone(holiday)}`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="holiday-calendar-mobile-empty">
+              No holidays observed in {MONTHS[currentMonth]} {selectedYear}.
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Legend */}
